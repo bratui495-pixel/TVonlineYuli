@@ -1,0 +1,541 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:keepScreenOn="true">
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:resize_mode="fit"
+        app:surface_type="texture_view"
+        app:use_controller="false" />
+
+    <!-- Center spinner + channel title while buffering -->
+    <LinearLayout
+        android:id="@+id/bufferingOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="36dp"
+        android:paddingEnd="36dp"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/pbBuffering"
+            style="?android:attr/progressBarStyleLarge"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:indeterminateTint="#CBD5E1" />
+
+        <TextView
+            android:id="@+id/tvCenterChannelTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="140dp"
+            android:text="TV ONLINE"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Top-left technical stream info (shown when menu is open) -->
+    <LinearLayout
+        android:id="@+id/topLeftStreamStats"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="28dp"
+        android:layout_marginTop="22dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvTopMiniChannel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="72dp"
+            android:text="CHANNEL"
+            android:textAllCaps="true"
+            android:textColor="#E2E8F0"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvCodecInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="codecs: -"
+            android:textColor="#F8FAFC"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/tvResolutionInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="resolution: -, bandwidth: -"
+            android:textColor="#F8FAFC"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+    <!-- Top-right clock -->
+    <TextView
+        android:id="@+id/tvTopClock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="24dp"
+        android:text="12:00"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:textStyle="normal" />
+
+    <!-- Main HUD Overlay (Programs + EPG buttons, Channel Info Card, Playback controls) -->
+    <FrameLayout
+        android:id="@+id/mainHudOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="visible">
+
+        <!-- Programs & EPG buttons -->
+        <LinearLayout
+            android:id="@+id/topActionButtonsRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="56dp"
+            android:layout_marginEnd="20dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPrograms"
+                android:layout_width="136dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_teal_button"
+                android:drawableStart="@android:drawable/ic_menu_recent_history"
+                android:drawablePadding="8dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Programs"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnTopEpg"
+                android:layout_width="112dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_teal_button"
+                android:drawableStart="@android:drawable/ic_menu_sort_by_size"
+                android:drawablePadding="8dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="EPG"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- Channel Info Card -->
+        <LinearLayout
+            android:id="@+id/channelInfoCard"
+            android:layout_width="410dp"
+            android:layout_height="124dp"
+            android:layout_gravity="center_vertical|end"
+            android:layout_marginEnd="-12dp"
+            android:background="@drawable/bg_channel_card"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="32dp"
+            android:paddingBottom="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvPlaylistNameBadge"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="playlist.m3u"
+                    android:textColor="#94A3B8"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvGroupNameBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="▶ GENERAL"
+                    android:textColor="#94A3B8"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvCardChannelName"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:paddingEnd="14dp"
+                    android:text="No channel loaded"
+                    android:textColor="#FFFFFF"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:id="@+id/tvCardChannelNumber"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="34sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvCardEpgLine"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="#38BDF8"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Bottom-right Playback controls button -->
+        <Button
+            android:id="@+id/btnPlaybackControls"
+            android:layout_width="172dp"
+            android:layout_height="52dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_teal_button"
+            android:text="Playback controls"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+    </FrameLayout>
+
+    <!-- Bottom Transport Bar (toggled by Playback controls) -->
+    <LinearLayout
+        android:id="@+id/playbackTransportBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#D9090D12"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/btnPrevChannel"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_teal_button"
+            android:text="⏮ Prev"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnPlayPause"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_teal_button"
+            android:text="⏸ Pause"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnNextChannel"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_teal_button"
+            android:text="Next ⏭"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btnCloseTransport"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:background="#33FFFFFF"
+            android:text="✕"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <!-- Right Slide-in Menu (exact items from screenshot 5318) -->
+    <LinearLayout
+        android:id="@+id/rightOptionsMenu"
+        android:layout_width="340dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="#CC080B10"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="32dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/menuItemSubtitleAudio"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_teal_button"
+            android:gravity="center_vertical|start"
+            android:paddingStart="18dp"
+            android:text="Subtitle / Audio"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/menuItemVideoFormat"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:gravity="center_vertical|start"
+            android:paddingStart="18dp"
+            android:text="Video / Format"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/menuItemAddFavorites"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:gravity="center_vertical|start"
+            android:paddingStart="18dp"
+            android:text="Add to Favorites"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/menuItemEditChannel"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:drawableStart="@android:drawable/ic_menu_edit"
+            android:drawablePadding="12dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="16dp"
+            android:text="Edit channel"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/menuItemEpg"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:drawableStart="@android:drawable/ic_menu_sort_by_size"
+            android:drawablePadding="12dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="16dp"
+            android:text="EPG"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/menuItemPlaybackControls"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:drawableStart="@android:drawable/ic_media_play"
+            android:drawablePadding="12dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="16dp"
+            android:text="Show playback controls"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/menuItemGoogleCast"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="4dp"
+            android:background="@android:color/transparent"
+            android:drawableStart="@android:drawable/ic_menu_share"
+            android:drawablePadding="12dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="16dp"
+            android:text="Google Cast"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+    <!-- Left Channels & Playlist Drawer (opened via Programs button or swipe from left edge) -->
+    <LinearLayout
+        android:id="@+id/leftChannelsDrawer"
+        android:layout_width="340dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="#E60B0F14"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvDrawerTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Programs &amp; Playlists"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCloseChannelsDrawer"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="#22FFFFFF"
+                android:text="✕"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etPlaylistUrl"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="#22FFFFFF"
+                android:hint="M3U / M3U8 URL..."
+                android:inputType="textUri"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#94A3B8"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnLoadPlaylistUrl"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_teal_button"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Load"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/etSearchChannel"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="8dp"
+            android:background="#1AFFFFFF"
+            android:hint="Search channel..."
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#94A3B8"
+            android:textSize="13sp" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/groupsRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <ListView
+            android:id="@+id/lvChannels"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:divider="#1FFFFFFF"
+            android:dividerHeight="1dp" />
+    </LinearLayout>
+
+    <!-- Center Toast / Gesture HUD -->
+    <TextView
+        android:id="@+id/tvCenterHud"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="#CC0E7490"
+        android:paddingStart="20dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="10dp"
+        android:text=""
+        android:textColor="#FFFFFF"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+</FrameLayout>
