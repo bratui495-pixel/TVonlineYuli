@@ -1753,10 +1753,19 @@ class MainActivity : AppCompatActivity() {
 
         val strippedCandidates = normCandidates.map {
             it.replace(Regex("(hd|fhd|uhd|4k|sd|ro|ru|md|uk|us)$"), "")
-        }.filter { it.length >= 4 }
+        }.filter { it.length >= 3 }
 
         for (key in strippedCandidates) {
             epgMap[key]?.let { if (it.isNotEmpty()) return it }
+        }
+
+        for (cand in strippedCandidates) {
+            if (cand.length >= 4) {
+                val matchedEntry = epgMap.entries.firstOrNull { (k, v) ->
+                    v.isNotEmpty() && (k.contains(cand) || cand.contains(k))
+                }
+                if (matchedEntry != null) return matchedEntry.value
+            }
         }
         return emptyList()
     }
@@ -1766,6 +1775,7 @@ class MainActivity : AppCompatActivity() {
         if (programs.isEmpty()) return null
         return programs.firstOrNull { now in it.startMillis until it.stopMillis }
             ?: programs.firstOrNull { it.stopMillis > now }
+            ?: programs.lastOrNull()
     }
 
     private fun updateCurrentChannelEpgLine() {
@@ -1802,6 +1812,7 @@ class MainActivity : AppCompatActivity() {
         val programs = findProgramsForChannel(ch)
         val now = System.currentTimeMillis()
         val upcoming = programs.filter { it.stopMillis >= now }.take(epgProgramLimit)
+            .ifEmpty { programs.takeLast(epgProgramLimit) }
 
         val body = if (upcoming.isNotEmpty()) {
             upcoming.mapIndexed { index, item ->
