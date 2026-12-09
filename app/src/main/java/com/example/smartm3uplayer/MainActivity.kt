@@ -1821,7 +1821,12 @@ class MainActivity : AppCompatActivity() {
                 "$marker$timeRange  ${item.title}"
             }.joinToString("\n\n")
         } else {
-            val idInfo = if (ch != null) "\ntvg-id: ${ch.tvgId.ifEmpty { "-" }} | Name: ${ch.name}" else ""
+            val sampleKeys = epgMap.keys.take(10).joinToString(", ").ifEmpty { "-" }
+            val idInfo = if (ch != null) {
+                "\nChannel: ${ch.name}\ntvg-id: ${ch.tvgId.ifEmpty { "-" }} | tvg-name: ${ch.tvgName.ifEmpty { "-" }}\nSample EPG keys: $sampleKeys"
+            } else {
+                "\nSample EPG keys: $sampleKeys"
+            }
             "$epgStatusMessage$idInfo"
         }
 
@@ -2498,8 +2503,27 @@ class MainActivity : AppCompatActivity() {
         return if (t.contains("://")) t else "https://$t"
     }
 
+    private fun transliterateCyrillicToLatin(input: String): String {
+        val map = mapOf(
+            'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d",
+            'е' to "e", 'ё' to "e", 'ж' to "zh", 'з' to "z", 'и' to "i",
+            'й' to "y", 'к' to "k", 'л' to "l", 'м' to "m", 'н' to "n",
+            'о' to "o", 'п' to "p", 'р' to "r", 'с' to "s", 'т' to "t",
+            'у' to "u", 'ф' to "f", 'х' to "h", 'ц' to "ts", 'ч' to "ch",
+            'ш' to "sh", 'щ' to "shch", 'ъ' to "", 'ы' to "y", 'ь' to "",
+            'э' to "e", 'ю' to "yu", 'я' to "ya", 'і' to "i", 'ї' to "yi",
+            'є' to "ye", 'ґ' to "g"
+        )
+        val sb = StringBuilder(input.length)
+        for (c in input.lowercase(Locale.ROOT)) {
+            sb.append(map[c] ?: c)
+        }
+        return sb.toString()
+    }
+
     private fun normalizeKey(raw: String): String {
-        return Normalizer.normalize(raw, Normalizer.Form.NFD)
+        val latinized = transliterateCyrillicToLatin(raw)
+        return Normalizer.normalize(latinized, Normalizer.Form.NFD)
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
             .lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "")
