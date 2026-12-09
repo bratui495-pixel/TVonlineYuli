@@ -45,7 +45,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -56,8 +55,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -120,7 +117,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val DEFAULT_EPG_URL = "http://iptvx.one/epg/epg.xml.gz"
         const val DEFAULT_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
-        const val FALLBACK_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
         const val LANG_RO = "ro"
         const val LANG_EN = "en"
@@ -130,7 +126,6 @@ class MainActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private var trackSelector: DefaultTrackSelector? = null
     private var playerView: PlayerView? = null
-    private var retryStage: Int = 0
     private var uiLang: String = LANG_RO
 
     private var bufferingOverlay: LinearLayout? = null
@@ -333,8 +328,6 @@ class MainActivity : AppCompatActivity() {
             "save" to "Salvează",
             "cast_unavail" to "Google Cast / Wireless Display indisponibil",
             "stream_error" to "Eroare: %s",
-            "retrying_stream" to "Reîncerc conectarea la stream...",
-            "audio_fallback_no_sound" to "Codec audio nesuportat — redare doar video",
             "volume_hud" to "Volum: %d%%",
             "brightness_hud" to "Luminozitate: %d%%"
         )
@@ -393,8 +386,6 @@ class MainActivity : AppCompatActivity() {
             "save" to "Save",
             "cast_unavail" to "Google Cast / Wireless Display unavailable",
             "stream_error" to "Error: %s",
-            "retrying_stream" to "Retrying stream connection...",
-            "audio_fallback_no_sound" to "Unsupported audio codec — playing video only",
             "volume_hud" to "Volume: %d%%",
             "brightness_hud" to "Brightness: %d%%"
         )
@@ -453,8 +444,6 @@ class MainActivity : AppCompatActivity() {
             "save" to "Сохранить",
             "cast_unavail" to "Google Cast / Wireless Display недоступен",
             "stream_error" to "Ошибка: %s",
-            "retrying_stream" to "Повторное подключение к потоку...",
-            "audio_fallback_no_sound" to "Аудиокодек не поддерживается — только видео",
             "volume_hud" to "Громкость: %d%%",
             "brightness_hud" to "Яркость: %d%%"
         )
@@ -1732,7 +1721,9 @@ class MainActivity : AppCompatActivity() {
                     "EPG failed ($lastError) from: ${urls.joinToString()}"
                 }
                 updateCurrentChannelEpgLine()
-                filterChannels(selectedGroup, etSearchChannel?.text?.toString().orEmpty())
+                if (leftChannelsDrawer?.visibility == View.VISIBLE) {
+                    filterChannels(selectedGroup, etSearchChannel?.text?.toString().orEmpty())
+                }
             }
         }.start()
     }
@@ -1873,20 +1864,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isDecoderError(errorCode: Int): Boolean {
-        return errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-            errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
-            errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
-            errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
-            errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
-    }
-
     private fun prepareChannelWithHeaders(
         channel: TvChannel,
         userAgentOverride: String? = null,
-        refererOverride: String? = null,
-        maxVideoHeight: Int? = null,
-        disableAudio: Boolean = false
+        refererOverride: String? = null
     ) {
         val ua = userAgentOverride?.trim().orEmpty()
             .ifEmpty { channel.userAgent.trim() }
@@ -1907,24 +1888,11 @@ class MainActivity : AppCompatActivity() {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(25000)
             .setDefaultRequestProperties(headers)
 
         val mediaSource = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(httpDataSourceFactory)
             .createMediaSource(MediaItem.fromUri(channel.url))
-
-        trackSelector?.let { sel ->
-            val paramsBuilder = sel.buildUponParameters()
-                .clearVideoSizeConstraints()
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, disableAudio)
-            if (maxVideoHeight != null) {
-                paramsBuilder.setMaxVideoSize(Int.MAX_VALUE, maxVideoHeight)
-            }
-            sel.setParameters(paramsBuilder)
-        }
 
         val exo = player ?: return
         exo.setMediaSource(mediaSource)
@@ -1936,40 +1904,12 @@ class MainActivity : AppCompatActivity() {
         player?.release()
         player = null
 
-        val selector = DefaultTrackSelector(this).apply {
-            setParameters(
-                buildUponParameters()
-                    .setAllowVideoMixedMimeTypeAdaptiveness(true)
-                    .setAllowVideoNonSeamlessAdaptiveness(true)
-                    .setAllowAudioMixedMimeTypeAdaptiveness(true)
-                    .setExceedVideoConstraintsIfNecessary(true)
-                    .setExceedAudioConstraintsIfNecessary(true)
-                    .setExceedRendererCapabilitiesIfNecessary(true)
-            )
-        }
+        val selector = DefaultTrackSelector(this)
         trackSelector = selector
 
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(8000, 30000, 1500, 3000)
-            .build()
-
-        val renderersFactory = DefaultRenderersFactory(this).apply {
-            setEnableDecoderFallback(true)
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-        }
-
-        val audioAttrs = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-
-        val exo = ExoPlayer.Builder(this, renderersFactory)
+        val exo = ExoPlayer.Builder(this)
             .setTrackSelector(selector)
-            .setLoadControl(loadControl)
-            .build().apply {
-                setAudioAttributes(audioAttrs, true)
-                volume = 1f
-            }
+            .build()
 
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1978,10 +1918,6 @@ class MainActivity : AppCompatActivity() {
                         Player.STATE_BUFFERING -> bufferingOverlay?.visibility = View.VISIBLE
                         Player.STATE_READY -> {
                             bufferingOverlay?.visibility = View.GONE
-                            if (retryStage != 99) {
-                                retryStage = 0
-                            }
-                            ensureAudioTrackSelected(exo)
                             updateTechnicalStreamStats()
                         }
                         Player.STATE_ENDED, Player.STATE_IDLE -> bufferingOverlay?.visibility = View.GONE
@@ -1996,77 +1932,20 @@ class MainActivity : AppCompatActivity() {
             override fun onTracksChanged(tracks: Tracks) {
                 runOnUiThread {
                     audioTrackIndex = 0
-                    ensureAudioTrackSelected(exo)
                     updateTechnicalStreamStats()
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 runOnUiThread {
-                    val ch = currentChannel
-                    val decoderErr = isDecoderError(error.errorCode)
-
-                    if (decoderErr && ch != null) {
-                        if (retryStage == 0) {
-                            val audioGroups = exo.currentTracks.groups
-                                .filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
-                            if (audioGroups.size > 1) {
-                                retryStage = 1
-                                audioTrackIndex = (audioTrackIndex + 1) % audioGroups.size
-                                val nextGroup = audioGroups[audioTrackIndex]
-                                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                                    .setOverrideForType(TrackSelectionOverride(nextGroup.mediaTrackGroup, 0))
-                                    .build()
-                                exo.prepare()
-                                exo.playWhenReady = true
-                                return@runOnUiThread
-                            }
-                        }
-
-                        if (retryStage < 2) {
-                            retryStage = 99
-                            bufferingOverlay?.visibility = View.VISIBLE
-                            showCenterHud(tr("audio_fallback_no_sound"))
-                            prepareChannelWithHeaders(
-                                channel = ch,
-                                disableAudio = true
-                            )
-                            return@runOnUiThread
-                        }
-                    } else if (!decoderErr && ch != null && retryStage == 0) {
-                        retryStage = 1
-                        showCenterHud(tr("retrying_stream"))
-                        bufferingOverlay?.visibility = View.VISIBLE
-                        val autoRef = ch.referer.ifEmpty {
-                            try {
-                                val u = URL(ch.url)
-                                "${u.protocol}://${u.host}/"
-                            } catch (_: Exception) {
-                                ""
-                            }
-                        }
-                        prepareChannelWithHeaders(
-                            channel = ch,
-                            userAgentOverride = FALLBACK_USER_AGENT,
-                            refererOverride = autoRef
-                        )
-                        return@runOnUiThread
-                    }
-
                     bufferingOverlay?.visibility = View.GONE
                     val httpCode = generateSequence(error as Throwable?) { it.cause }
                         .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                         .firstOrNull()?.responseCode
-
-                    val vCodec = exo.videoFormat?.codecs ?: exo.videoFormat?.sampleMimeType
-                    val aCodec = exo.audioFormat?.codecs ?: exo.audioFormat?.sampleMimeType
-                    val codecs = listOfNotNull(vCodec, aCodec).distinct().joinToString(" / ")
-
-                    val detail = when {
-                        httpCode != null -> "${error.errorCodeName} (HTTP $httpCode)"
-                        decoderErr && codecs.isNotBlank() -> "${error.errorCodeName} [$codecs]"
-                        else -> error.errorCodeName
+                    val detail = if (httpCode != null) {
+                        "${error.errorCodeName} (HTTP $httpCode)"
+                    } else {
+                        error.errorCodeName
                     }
                     showCenterHud(tr("stream_error", detail))
                 }
@@ -2076,25 +1955,6 @@ class MainActivity : AppCompatActivity() {
         player = exo
         playerView?.player = exo
         applyVideoFormat(formatModeIndex, showToast = false)
-    }
-
-    private fun ensureAudioTrackSelected(exo: ExoPlayer) {
-        if (exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) return
-        val hasSelectedAudio = exo.currentTracks.groups.any { grp ->
-            grp.type == C.TRACK_TYPE_AUDIO && grp.isSelected
-        }
-        if (!hasSelectedAudio) {
-            val firstAudioGroup = exo.currentTracks.groups.firstOrNull { grp ->
-                grp.type == C.TRACK_TYPE_AUDIO && grp.length > 0
-            }
-            if (firstAudioGroup != null) {
-                val params = exo.trackSelectionParameters.buildUpon()
-                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                    .setOverrideForType(TrackSelectionOverride(firstAudioGroup.mediaTrackGroup, 0))
-                    .build()
-                exo.trackSelectionParameters = params
-            }
-        }
     }
 
     private fun updateTechnicalStreamStats() {
@@ -2164,6 +2024,7 @@ class MainActivity : AppCompatActivity() {
         mainHudOverlay?.visibility = View.GONE
         closeRightMenu()
         rebuildGroupButtons()
+        filterChannels(selectedGroup, etSearchChannel?.text?.toString().orEmpty())
         leftChannelsDrawer?.visibility = View.VISIBLE
         syncClockVisibility()
     }
@@ -2298,7 +2159,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun playChannel(channel: TvChannel) {
         currentChannel = channel
-        retryStage = 0
 
         prefs?.edit()
             ?.putString("last_channel_url", channel.url)
@@ -2321,7 +2181,7 @@ class MainActivity : AppCompatActivity() {
         bufferingOverlay?.visibility = View.VISIBLE
         showMainHudTemporarily(4500L)
 
-        prepareChannelWithHeaders(channel, disableAudio = false)
+        prepareChannelWithHeaders(channel)
     }
 
     private fun switchChannelByOffset(offset: Int) {
