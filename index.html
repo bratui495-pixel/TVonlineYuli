@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control Playlist pe ID Unic</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 20px;
+      background: #090b14;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .box {
+      width: 100%;
+      max-width: 720px;
+      padding: 22px;
+      background: #131629;
+      border: 1.5px solid #2e365c;
+      border-radius: 16px;
+      box-shadow: 0 0 28px rgba(0, 210, 255, 0.1), 0 0 36px rgba(217, 70, 239, 0.1);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 21px;
+      background: linear-gradient(90deg, #00d2ff, #3b82f6, #d946ef);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    p.sub {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .lang-btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid #2e365c;
+      background: #1a1f38;
+      color: #e2e8f0;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    label {
+      display: block;
+      margin: 10px 0 5px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #2e365c;
+      background: #0c0f20;
+      color: #f8fafc;
+      font-size: 13px;
+    }
+    input:focus {
+      outline: none;
+      border-color: #00d2ff;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      padding: 11px 12px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      color: #ffffff;
+      cursor: pointer;
+      background: linear-gradient(90deg, #0284c7, #9333ea, #d946ef);
+    }
+    button.sec {
+      background: #1a1f38;
+      border: 1px solid #2e365c;
+    }
+    button.danger {
+      background: #9f1239;
+    }
+    button.del-small {
+      background: #9f1239;
+      padding: 8px 10px;
+    }
+    .source-box {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #0c0f20;
+      border: 1px solid #2e365c;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .file-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .file-name {
+      font-size: 12px;
+      color: #94a3b8;
+      word-break: break-all;
+    }
+    .list-header {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .list-count {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .list {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #0c0f20;
+      border: 1px solid #2e365c;
+    }
+    .item-url {
+      font-size: 12px;
+      color: #e2e8f0;
+      word-break: break-all;
+    }
+    .empty {
+      padding: 14px;
+      border-radius: 10px;
+      background: #0c0f20;
+      border: 1px dashed #2e365c;
+      color: #94a3b8;
+      font-size: 13px;
+      text-align: center;
+    }
+    .status {
+      margin-top: 14px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: #0c0f20;
+      border: 1px solid #2e365c;
+      color: #00d2ff;
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .lang-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 15, 0.88);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 999;
+    }
+    .lang-modal.hidden {
+      display: none !important;
+    }
+    .lang-card {
+      width: 100%;
+      max-width: 380px;
+      background: #131629;
+      border: 1.5px solid #2e365c;
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .lang-card h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      color: #00d2ff;
+      text-align: center;
+    }
+    .lang-option {
+      width: 100%;
+      background: #1a1f38;
+      border: 1px solid #2e365c;
+      text-align: left;
+    }
+    .lang-option:hover { border-color: #00d2ff; }
+    @media (max-width: 620px) {
+      .actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="langModal" class="lang-modal hidden">
+    <div class="lang-card">
+      <h2>Select language / Limba</h2>
+      <button type="button" class="lang-option" data-lang="ro">Română</button>
+      <button type="button" class="lang-option" data-lang="en">English</button>
+      <button type="button" class="lang-option" data-lang="ru">Русский</button>
+      <button type="button" class="lang-option" data-lang="pl">Polski</button>
+      <button type="button" class="lang-option" data-lang="lt">Lietuvių</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="top-bar">
+      <div>
+        <h1 id="tTitle">Control Playlist pe ID Unic</h1>
+        <p id="tSub" class="sub">Citește, încarcă din fișier local sau URL și salvează pe ID-ul unic.</p>
+      </div>
+      <button id="btnLang" type="button" class="lang-btn">🌐 RO</button>
+    </div>
+
+    <label id="tUidLabel" for="uid">ID Unic dispozitiv (nu se modifică și nu se șterge)</label>
+    <input id="uid" type="text" placeholder="ex: 02:77:A1:96:BF:B8" />
+
+    <label id="tTokenLabel" for="token">GitHub Token (necesar fără proxy pentru salvare/ștergere)</label>
+    <input id="token" type="password" placeholder="github_pat_..." />
+
+    <div class="actions">
+      <button id="btnRead" type="button" class="sec">Citește playlist</button>
+      <button id="btnSave" type="button">Salvează playlist</button>
+      <button id="btnDelete" type="button" class="danger">Șterge playlist</button>
+    </div>
+
+    <div class="source-box">
+      <input id="playlistUrl" type="text" placeholder="URL playlist (.m3u / .m3u8) sau stream" />
+      <button id="btnAddUrl" type="button">+ Adaugă din URL</button>
+
+      <div class="file-row">
+        <input id="playlistFile" type="file" accept=".m3u,.m3u8,text/plain,*/*" style="display:none" />
+        <button id="btnPickFile" type="button" class="sec">Încarcă fișier local (.m3u / .m3u8)</button>
+        <span id="fileName" class="file-name">Niciun fișier selectat</span>
+      </div>
+    </div>
+
+    <div class="list-header">
+      <span id="listCount" class="list-count">0</span>
+      <button id="btnClearList" type="button" class="sec">Clear list</button>
+    </div>
+
+    <div id="list" class="list"></div>
+    <div id="status" class="status">Introdu ID-ul unic și apasă Citește playlist.</div>
+  </div>
+
+  <script>
+    const OWNER = "bratui495-pixel";
+    const REPO = "TVonlineYuli";
+    const BRANCH = "main";
+    const PROXY_URL = "";
+
+    const I18N = {
+      ro: {
+        title: "Control Playlist pe ID Unic",
+        sub: "Citește, încarcă din fișier local sau URL și salvează pe ID-ul unic.",
+        uidLabel: "ID Unic dispozitiv (nu se modifică și nu se șterge)",
+        tokenLabel: "GitHub Token (necesar fără proxy pentru salvare/ștergere)",
+        read: "Citește playlist",
+        save: "Salvează playlist",
+        del: "Șterge playlist",
+        urlPh: "URL playlist (.m3u / .m3u8) sau stream",
+        addUrl: "+ Adaugă din URL",
+        pickFile: "Încarcă fișier local (.m3u / .m3u8)",
+        noFile: "Niciun fișier selectat",
+        clearList: "Golește lista",
+        count: (n) => `${n} intrări în listă`,
+        remove: "Scoate",
+        empty: "Nu există intrări încărcate. Încarcă un fișier local sau adaugă un URL.",
+        cleared: "Lista din ecran a fost golită. Poți încărca un alt playlist.",
+        ready: "Introdu ID-ul unic și apasă Citește playlist.",
+        needId: "Introdu mai întâi ID-ul unic al dispozitivului.",
+        needUrl: "Introdu un URL valid (.m3u / .m3u8 sau stream).",
+        needAuth: "Fără proxy ai nevoie de GitHub Token pentru această acțiune.",
+        confirmDel: (id) => `Ștergi playlistul pentru ID ${id}? ID-ul dispozitivului nu se șterge.`,
+        notFound: (id, code) => `Nu s-a găsit playlist pentru ${id} (${code}).`,
+        loaded: (n, id) => `Încărcat ${n} intrări pentru ID ${id}.`,
+        fileLoaded: (name, n) => `Fișier încărcat: ${name} (${n} intrări). Apasă Salvează playlist.`,
+        urlLoading: "Se încarcă URL-ul...",
+        urlAdded: (n) => `Adăugat ${n} intrări din URL. Apasă Salvează playlist.`,
+        saved: (id, url) => `Salvat pentru ${id}! URL: ${url}`,
+        deleted: (id) => `Playlistul pentru ${id} a fost șters. ID-ul unic a rămas intact.`,
+        err: (msg) => `Eroare: ${msg}`
+      },
+      en: {
+        title: "Playlist Control by Unique ID",
+        sub: "Read, load from local file or URL, and save by unique ID.",
+        uidLabel: "Device Unique ID (never modified or deleted)",
+        tokenLabel: "GitHub Token (required without proxy for save/delete)",
+        read: "Read playlist",
+        save: "Save playlist",
+        del: "Delete playlist",
+        urlPh: "Playlist URL (.m3u / .m3u8) or stream",
+        addUrl: "+ Add from URL",
+        pickFile: "Load local file (.m3u / .m3u8)",
+        noFile: "No file selected",
+        clearList: "Clear list",
+        count: (n) => `${n} entries in list`,
+        remove: "Remove",
+        empty: "No entries loaded. Load a local file or add a URL.",
+        cleared: "Screen list cleared. You can load another playlist.",
+        ready: "Enter the unique ID and press Read playlist.",
+        needId: "Enter the device unique ID first.",
+        needUrl: "Enter a valid URL (.m3u / .m3u8 or stream).",
+        needAuth: "Without a proxy, a GitHub Token is required for this action.",
+        confirmDel: (id) => `Delete playlist for ID ${id}? The device ID is not deleted.`,
+        notFound: (id, code) => `No playlist found for ${id} (${code}).`,
+        loaded: (n, id) => `Loaded ${n} entries for ID ${id}.`,
+        fileLoaded: (name, n) => `File loaded: ${name} (${n} entries). Press Save playlist.`,
+        urlLoading: "Loading URL...",
+        urlAdded: (n) => `Added ${n} entries from URL. Press Save playlist.`,
+        saved: (id, url) => `Saved for ${id}! URL: ${url}`,
+        deleted: (id) => `Playlist for ${id} deleted. Unique ID remains intact.`,
+        err: (msg) => `Error: ${msg}`
+      },
+      ru: {
+        title: "Управление плейлистом по ID",
+        sub: "Читайте, загружайте из файла или URL и сохраняйте по уникальному ID.",
+        uidLabel: "Уникальный ID устройства (не изменяется и не удаляется)",
+        tokenLabel: "GitHub Token (нужен без прокси для сохранения/удаления)",
+        read: "Прочитать плейлист",
+        save: "Сохранить плейлист",
+        del: "Удалить плейлист",
+        urlPh: "URL плейлиста (.m3u / .m3u8) или потока",
+        addUrl: "+ Добавить по URL",
+        pickFile: "Загрузить локальный файл (.m3u / .m3u8)",
+        noFile: "Файл не выбран",
+        clearList: "Очистить список",
+        count: (n) => `Записей в списке: ${n}`,
+        remove: "Удалить",
+        empty: "Нет загруженных записей. Загрузите файл или добавьте URL.",
+        cleared: "Список на экране очищен. Можете загрузить другой плейлист.",
+        ready: "Введите уникальный ID и нажмите «Прочитать плейлист».",
+        needId: "Сначала введите уникальный ID устройства.",
+        needUrl: "Введите корректный URL.",
+        needAuth: "Без прокси для этого действия требуется GitHub Token.",
+        confirmDel: (id) => `Удалить плейлист для ID ${id}? Сам ID устройства не удаляется.`,
+        notFound: (id, code) => `Плейлист для ${id} не найден (${code}).`,
+        loaded: (n, id) => `Загружено записей: ${n} для ID ${id}.`,
+        fileLoaded: (name, n) => `Файл загружен: ${name} (${n} записей). Нажмите «Сохранить плейлист».`,
+        urlLoading: "Загрузка URL...",
+        urlAdded: (n) => `Добавлено записей по URL: ${n}. Нажмите «Сохранить плейлист».`,
+        saved: (id, url) => `Сохранено для ${id}! URL: ${url}`,
+        deleted: (id) => `Плейлист для ${id} удалён. Уникальный ID сохранён.`,
+        err: (msg) => `Ошибка: ${msg}`
+      },
+      pl: {
+        title: "Sterowanie playlistą po ID",
+        sub: "Odczytaj, wczytaj z pliku lub URL i zapisz po unikalnym ID.",
+        uidLabel: "Unikalne ID urządzenia (nie jest zmieniane ani usuwane)",
+        tokenLabel: "GitHub Token (wymagany bez proxy do zapisu/usunięcia)",
+        read: "Odczytaj playlistę",
+        save: "Zapisz playlistę",
+        del: "Usuń playlistę",
+        urlPh: "URL playlisty (.m3u / .m3u8) lub strumienia",
+        addUrl: "+ Dodaj z URL",
+        pickFile: "Wczytaj plik lokalny (.m3u / .m3u8)",
+        noFile: "Nie wybrano pliku",
+        clearList: "Wyczyść listę",
+        count: (n) => `Wpisów na liście: ${n}`,
+        remove: "Usuń",
+        empty: "Brak wpisów. Wczytaj plik lokalny lub dodaj URL.",
+        cleared: "Lista na ekranie została wyczyszczona.",
+        ready: "Wpisz unikalne ID i kliknij Odczytaj playlistę.",
+        needId: "Najpierw wpisz unikalne ID urządzenia.",
+        needUrl: "Podaj poprawny URL.",
+        needAuth: "Bez proxy do tej akcji wymagany jest GitHub Token.",
+        confirmDel: (id) => `Usunąć playlistę dla ID ${id}? ID urządzenia nie zostanie usunięte.`,
+        notFound: (id, code) => `Nie znaleziono playlisty dla ${id} (${code}).`,
+        loaded: (n, id) => `Wczytano ${n} wpisów dla ID ${id}.`,
+        fileLoaded: (name, n) => `Wczytano plik: ${name} (${n} wpisów). Kliknij Zapisz playlistę.`,
+        urlLoading: "Wczytywanie URL...",
+        urlAdded: (n) => `Dodano ${n} wpisów z URL. Kliknij Zapisz playlistę.`,
+        saved: (id, url) => `Zapisano dla ${id}! URL: ${url}`,
+        deleted: (id) => `Usunięto playlistę dla ${id}. Unikalne ID pozostało bez zmian.`,
+        err: (msg) => `Błąd: ${msg}`
+      },
+      lt: {
+        title: "Grojaraščio valdymas pagal ID",
+        sub: "Nuskaitykite, įkelkite iš failo ar URL ir išsaugokite pagal unikalų ID.",
+        uidLabel: "Unikalus įrenginio ID (nekeičiamas ir netrinamas)",
+        tokenLabel: "GitHub Token (be proxy reikalingas išsaugojimui/trynimui)",
+        read: "Nuskaityti sąrašą",
+        save: "Išsaugoti sąrašą",
+        del: "Ištrinti sąrašą",
+        urlPh: "Grojaraščio URL (.m3u / .m3u8) arba srauto",
+        addUrl: "+ Pridėti iš URL",
+        pickFile: "Įkelti vietinį failą (.m3u / .m3u8)",
+        noFile: "Failas nepasirinktas",
+        clearList: "Išvalyti sąrašą",
+        count: (n) => `Įrašų sąraše: ${n}`,
+        remove: "Pašalinti",
+        empty: "Įrašų nėra. Įkelkite failą arba pridėkite URL.",
+        cleared: "Sąrašas ekrane išvalytas.",
+        ready: "Įveskite unikalų ID ir paspauskite Nuskaityti sąrašą.",
+        needId: "Pirmiausia įveskite unikalų įrenginio ID.",
+        needUrl: "Įveskite tinkamą URL.",
+        needAuth: "Be proxy šiam veiksmui reikalingas GitHub Token.",
+        confirmDel: (id) => `Ištrinti grojąraštį pagal ID ${id}? Įrenginio ID neištrinamas.`,
+        notFound: (id, code) => `Grojaraštis pagal ${id} nerastas (${code}).`,
+        loaded: (n, id) => `Įkelta įrašų: ${n} pagal ID ${id}.`,
+        fileLoaded: (name, n) => `Failas įkeltas: ${name} (${n} įrašų). Paspauskite Išsaugoti sąrašą.`,
+        urlLoading: "Įkeliamas URL...",
+        urlAdded: (n) => `Pridėta įrašų iš URL: ${n}. Paspauskite Išsaugoti sąrašą.`,
+        saved: (id, url) => `Išsaugota pagal ${id}! URL: ${url}`,
+        deleted: (id) => `Grojaraštis pagal ${id} ištrintas. Unikalus ID liko.`,
+        err: (msg) => `Klaida: ${msg}`
+      }
+    };
+
+    const savedLang = localStorage.getItem("portal_lang");
+    let lang = I18N[savedLang] ? savedLang : "ro";
+    let entries = [];
+    let rawM3uOverride = null;
+    let currentSha = null;
+    let selectedFileName = "";
+
+    const t = () => I18N[lang] || I18N.ro;
+    const cleanId = (raw) => raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const setStatus = (text) => { document.getElementById("status").textContent = text; };
+    const apiUrl = (id) => `https://api.github.com/repos/${OWNER}/${REPO}/contents/playlists/${id}.m3u`;
+    const pagesUrl = (id) => `https://${OWNER}.github.io/${REPO}/playlists/${id}.m3u`;
+
+    function closeLangModal() {
+      document.getElementById("langModal").classList.add("hidden");
+    }
+
+    function openLangModal() {
+      document.getElementById("langModal").classList.remove("hidden");
+    }
+
+    function applyLanguage(code, keepStatus = false) {
+      lang = I18N[code] ? code : "ro";
+      localStorage.setItem("portal_lang", lang);
+      document.documentElement.lang = lang;
+      const d = t();
+      document.getElementById("tTitle").textContent = d.title;
+      document.getElementById("tSub").textContent = d.sub;
+      document.getElementById("tUidLabel").textContent = d.uidLabel;
+      document.getElementById("tTokenLabel").textContent = d.tokenLabel;
+      document.getElementById("btnRead").textContent = d.read;
+      document.getElementById("btnSave").textContent = d.save;
+      document.getElementById("btnDelete").textContent = d.del;
+      document.getElementById("playlistUrl").placeholder = d.urlPh;
+      document.getElementById("btnAddUrl").textContent = d.addUrl;
+      document.getElementById("btnPickFile").textContent = d.pickFile;
+      document.getElementById("fileName").textContent = selectedFileName || d.noFile;
+      document.getElementById("btnClearList").textContent = d.clearList;
+      document.getElementById("btnLang").textContent = `🌐 ${lang.toUpperCase()}`;
+      renderList();
+      if (!keepStatus) setStatus(d.ready);
+      closeLangModal();
+    }
+
+    function parseM3uEntries(content) {
+      const result = [];
+      let pendingExtinf = null;
+      for (const raw of content.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (line.startsWith("#EXTINF:")) {
+          pendingExtinf = line;
+        } else if (!line.startsWith("#")) {
+          result.push({ extinf: pendingExtinf || "#EXTINF:-1,Stream", url: line });
+          pendingExtinf = null;
+        }
+      }
+      return result;
+    }
+
+    function buildM3u() {
+      if (rawM3uOverride && rawM3uOverride.trim().startsWith("#EXTM3U")) {
+        return rawM3uOverride.endsWith("\n") ? rawM3uOverride : rawM3uOverride + "\n";
+      }
+      let out = "#EXTM3U\n";
+      for (const e of entries) {
+        const url = (e.url || "").trim();
+        if (!url) continue;
+        out += `${e.extinf || "#EXTINF:-1,Stream"}\n${url}\n`;
+      }
+      return out;
+    }
+
+    function renderList() {
+      const box = document.getElementById("list");
+      document.getElementById("listCount").textContent = t().count(entries.length);
+      box.innerHTML = "";
+      if (!entries.length) {
+        box.innerHTML = `<div class="empty">${t().empty}</div>`;
+        return;
+      }
+      entries.forEach((item, idx) => {
+        const row = document.createElement("div");
+        row.className = "item";
+        const span = document.createElement("div");
+        span.className = "item-url";
+        span.textContent = item.url;
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "del-small";
+        btnDel.textContent = t().remove;
+        btnDel.onclick = () => {
+          rawM3uOverride = null;
+          entries.splice(idx, 1);
+          renderList();
+        };
+        row.append(span, btnDel);
+        box.appendChild(row);
+      });
+    }
+
+    document.querySelectorAll(".lang-option").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        applyLanguage(btn.dataset.lang, false);
+      });
+    });
+
+    document.getElementById("langModal").addEventListener("click", (e) => {
+      if (e.target.id === "langModal") closeLangModal();
+    });
+
+    document.getElementById("btnLang").addEventListener("click", openLangModal);
+
+    document.getElementById("btnClearList").addEventListener("click", () => {
+      entries = [];
+      rawM3uOverride = null;
+      selectedFileName = "";
+      document.getElementById("playlistFile").value = "";
+      document.getElementById("fileName").textContent = t().noFile;
+      renderList();
+      setStatus(t().cleared);
+    });
+
+    document.getElementById("btnPickFile").addEventListener("click", () => {
+      document.getElementById("playlistFile").click();
+    });
+
+    document.getElementById("playlistFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      selectedFileName = file.name;
+      document.getElementById("fileName").textContent = selectedFileName;
+      const text = await file.text();
+      rawM3uOverride = text;
+      entries = parseM3uEntries(text);
+      renderList();
+      setStatus(t().fileLoaded(file.name, entries.length));
+    });
+
+    document.getElementById("btnAddUrl").addEventListener("click", async () => {
+      const input = document.getElementById("playlistUrl");
+      let url = input.value.trim();
+      if (!url) return setStatus(t().needUrl);
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+
+      setStatus(t().urlLoading);
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (text.includes("#EXTINF:") || text.trim().startsWith("#EXTM3U")) {
+          const parsed = parseM3uEntries(text);
+          rawM3uOverride = null;
+          entries = entries.concat(parsed);
+          renderList();
+          input.value = "";
+          setStatus(t().urlAdded(parsed.length));
+          return;
+        }
+      } catch (_) {}
+
+      rawM3uOverride = null;
+      entries.push({ extinf: "#EXTINF:-1,Stream", url });
+      renderList();
+      input.value = "";
+      setStatus(t().urlAdded(1));
+    });
+
+    document.getElementById("btnRead").addEventListener("click", async () => {
+      const id = cleanId(document.getElementById("uid").value);
+      if (!id) return setStatus(t().needId);
+      const token = document.getElementById("token").value.trim();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`${apiUrl(id)}?ref=${BRANCH}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        currentSha = data.sha;
+        const text = decodeURIComponent(escape(atob((data.content || "").replace(/\n/g, ""))));
+        rawM3uOverride = null;
+        entries = parseM3uEntries(text);
+        renderList();
+        return setStatus(t().loaded(entries.length, id));
+      }
+      const pubRes = await fetch(`${pagesUrl(id)}?t=${Date.now()}`);
+      if (pubRes.ok) {
+        currentSha = null;
+        const text = await pubRes.text();
+        rawM3uOverride = null;
+        entries = parseM3uEntries(text);
+        renderList();
+        return setStatus(t().loaded(entries.length, id));
+      }
+      currentSha = null;
+      rawM3uOverride = null;
+      entries = [];
+      renderList();
+      setStatus(t().notFound(id, res.status));
+    });
+
+    document.getElementById("btnSave").addEventListener("click", async () => {
+      const id = cleanId(document.getElementById("uid").value);
+      if (!id) return setStatus(t().needId);
+      const token = document.getElementById("token").value.trim();
+      const content = buildM3u();
+
+      if (PROXY_URL) {
+        const res = await fetch(PROXY_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "save", id, content })
+        });
+        if (!res.ok) return setStatus(t().err(res.status));
+        return setStatus(t().saved(id, pagesUrl(id)));
+      }
+
+      if (!token) return setStatus(t().needAuth);
+      const b64 = btoa(unescape(encodeURIComponent(content)));
+      const res = await fetch(apiUrl(id), {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Update playlist ${id}`,
+          content: b64,
+          branch: BRANCH,
+          ...(currentSha ? { sha: currentSha } : {})
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return setStatus(t().err(err.message || res.status));
+      }
+      const updated = await res.json();
+      currentSha = updated.content?.sha || currentSha;
+      setStatus(t().saved(id, pagesUrl(id)));
+    });
+
+    document.getElementById("btnDelete").addEventListener("click", async () => {
+      const id = cleanId(document.getElementById("uid").value);
+      if (!id) return setStatus(t().needId);
+      if (!confirm(t().confirmDel(id))) return;
+      const token = document.getElementById("token").value.trim();
+
+      if (PROXY_URL) {
+        const res = await fetch(PROXY_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", id })
+        });
+        if (!res.ok) return setStatus(t().err(res.status));
+        currentSha = null; rawM3uOverride = null; entries = []; renderList();
+        return setStatus(t().deleted(id));
+      }
+
+      if (!token) return setStatus(t().needAuth);
+      if (!currentSha) {
+        const check = await fetch(`${apiUrl(id)}?ref=${BRANCH}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (check.ok) currentSha = (await check.json()).sha;
+      }
+      if (!currentSha) return setStatus(t().notFound(id, 404));
+
+      const res = await fetch(apiUrl(id), {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `Delete playlist ${id}`, sha: currentSha, branch: BRANCH })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return setStatus(t().err(err.message || res.status));
+      }
+      currentSha = null;
+      rawM3uOverride = null;
+      entries = [];
+      renderList();
+      setStatus(t().deleted(id));
+    });
+
+    const qId = new URLSearchParams(window.location.search).get("id");
+    if (qId) document.getElementById("uid").value = cleanId(qId);
+    applyLanguage(lang, false);
+    if (!savedLang) openLangModal();
+  </script>
+</body>
+</html>
