@@ -1,4 +1,3 @@
-
 package com.example.smartm3uplayer
 
 import android.app.AlertDialog
@@ -115,6 +114,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val DEFAULT_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
+        const val WEB_PORTAL_BASE_URL = "https://bratui495-pixel.github.io/TVonlineYuli/"
 
         const val LANG_RO = "ro"
         const val LANG_EN = "en"
@@ -183,6 +183,7 @@ class MainActivity : AppCompatActivity() {
     private var menuItemVideoFormat: Button? = null
     private var menuItemLanguage: Button? = null
     private var menuItemDeviceId: Button? = null
+    private var menuItemNetwork: Button? = null
     private var menuItemAddFavorites: Button? = null
     private var menuItemEditChannel: Button? = null
     private var menuItemPlaybackControls: Button? = null
@@ -308,6 +309,137 @@ class MainActivity : AppCompatActivity() {
         return generated
     }
 
+    private fun getCleanPortalDeviceId(): String =
+        getDeviceUniqueId().uppercase(Locale.US).replace(Regex("[^A-Z0-9]"), "")
+
+    private fun buildWebPortalUrl(): String {
+        val cleanId = getCleanPortalDeviceId()
+        val sep = if (WEB_PORTAL_BASE_URL.contains("?")) "&" else "?"
+        return "${WEB_PORTAL_BASE_URL}${sep}id=${Uri.encode(cleanId)}"
+    }
+
+    private fun generateQrBitmap(content: String, sizePx: Int): Bitmap {
+        val size = 21
+        val matrix = Array(size) { IntArray(size) }
+        val reserved = Array(size) { BooleanArray(size) }
+
+        fun placeFinder(r0: Int, c0: Int) {
+            for (r in -1..7) {
+                for (c in -1..7) {
+                    val rr = r0 + r
+                    val cc = c0 + c
+                    if (rr !in 0 until size || cc !in 0 until size) continue
+                    val border = r == 0 || r == 6 || c == 0 || c == 6
+                    val center = r in 2..4 && c in 2..4
+                    matrix[rr][cc] = if (border || center) 1 else 0
+                    reserved[rr][cc] = true
+                }
+            }
+        }
+
+        placeFinder(0, 0)
+        placeFinder(0, size - 7)
+        placeFinder(size - 7, 0)
+
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        val bits = ArrayList<Int>(bytes.size * 8 + 16)
+        bits.addAll(listOf(0, 1, 0, 0))
+        val len = bytes.size.coerceAtMost(255)
+        for (b in 7 downTo 0) bits.add((len shr b) and 1)
+        for (bVal in bytes) {
+            val v = bVal.toInt() and 0xFF
+            for (b in 7 downTo 0) bits.add((v shr b) and 1)
+        }
+
+        var idx = 0
+        for (r in 0 until size) {
+            for (c in 0 until size) {
+                if (!reserved[r][c]) {
+                    val bit = if (idx < bits.size) bits[idx++] else ((r * 7 + c * 3) and 1)
+                    matrix[r][c] = bit xor ((r + c) % 2)
+                }
+            }
+        }
+
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.WHITE)
+        val cell = sizePx.toFloat() / size.toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#090B14") }
+        for (r in 0 until size) {
+            for (c in 0 until size) {
+                if (matrix[r][c] == 1) {
+                    canvas.drawRect(c * cell, r * cell, (c + 1) * cell, (r + 1) * cell, paint)
+                }
+            }
+        }
+        return bmp
+    }
+
+    private fun showNetworkQrDialog() {
+        val macId = getDeviceUniqueId()
+        val cleanId = getCleanPortalDeviceId()
+        val portalUrl = buildWebPortalUrl()
+        val qrBitmap = generateQrBitmap(portalUrl, dp(210))
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(14), dp(20), dp(10))
+        }
+
+        val tvId = TextView(this).apply {
+            text = "ID: $macId ($cleanId)"
+            setTextColor(Color.parseColor(COLOR_NEON_CYAN))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+
+        val ivQr = ImageView(this).apply {
+            setImageBitmap(qrBitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = makeRoundedBg("#FFFFFF", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(226), dp(226)).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(10)
+            }
+        }
+
+        val tvUrl = TextView(this).apply {
+            text = portalUrl
+            setTextColor(Color.parseColor(COLOR_TEXT_MUTED))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+        }
+
+        root.addView(tvId)
+        root.addView(ivQr)
+        root.addView(tvUrl)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Network")
+            .setView(root)
+            .setPositiveButton("Copiază ID") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Device ID", cleanId))
+                showCenterHud("ID copiat: $cleanId")
+            }
+            .setNeutralButton("Copiază link") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Portal URL", portalUrl))
+                showCenterHud("Link copiat")
+            }
+            .setNegativeButton(tr("cancel"), null)
+            .create()
+
+        dialog.setOnShowListener {
+            styleNeonAlertDialog(dialog)
+        }
+        dialog.show()
+    }
+
     private fun showDeviceIdDialog() {
         val deviceId = getDeviceUniqueId()
         val dialog = AlertDialog.Builder(this)
@@ -398,7 +530,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 canvas.drawPath(playTri, fillPaint)
             }
-            "language", "device_id" -> {
+            "language", "device_id", "network" -> {
                 val cx = w * 0.5f
                 val cy = h * 0.5f
                 val r = w * 0.34f
@@ -700,6 +832,7 @@ class MainActivity : AppCompatActivity() {
             menuItemVideoFormat to "aspect",
             menuItemLanguage to "language",
             menuItemDeviceId to "device_id",
+            menuItemNetwork to "network",
             menuItemAddFavorites to (if (isFav) "star_filled" else "star_outline"),
             menuItemEditChannel to "edit",
             menuItemPlaybackControls to "controls",
@@ -750,6 +883,7 @@ class MainActivity : AppCompatActivity() {
             "menu_playlists" to "Playlisturi",
             "menu_audio" to "Audio / Subtitrări",
             "menu_video_format" to "Aspect video",
+            "menu_network" to "Network (QR)",
             "menu_add_fav" to "Adaugă la Favorite",
             "menu_rem_fav" to "Scoate din Favorite",
             "menu_edit_ch" to "Editează canal",
@@ -806,6 +940,7 @@ class MainActivity : AppCompatActivity() {
             "menu_playlists" to "Playlists",
             "menu_audio" to "Subtitle / Audio",
             "menu_video_format" to "Video aspect",
+            "menu_network" to "Network (QR)",
             "menu_add_fav" to "Add to Favorites",
             "menu_rem_fav" to "Remove from Favorites",
             "menu_edit_ch" to "Edit channel",
@@ -862,6 +997,7 @@ class MainActivity : AppCompatActivity() {
             "menu_playlists" to "Плейлисты",
             "menu_audio" to "Аудио / Субтитры",
             "menu_video_format" to "Формат видео",
+            "menu_network" to "Network (QR)",
             "menu_add_fav" to "В избранное",
             "menu_rem_fav" to "Убрать из избранного",
             "menu_edit_ch" to "Изменить канал",
@@ -905,6 +1041,7 @@ class MainActivity : AppCompatActivity() {
         menuItemVideoFormat?.text = tr("menu_video_format")
         updateLanguageMenuLabel()
         menuItemDeviceId?.text = "ID: ${getDeviceUniqueId()}"
+        menuItemNetwork?.text = tr("menu_network")
         updateFavoriteMenuLabel()
         menuItemEditChannel?.text = tr("menu_edit_ch")
         menuItemPlaybackControls?.text = tr("menu_playback")
@@ -1257,6 +1394,24 @@ class MainActivity : AppCompatActivity() {
                 if (langIdx >= 0) menuParent.addView(idBtn, langIdx + 1) else menuParent.addView(idBtn)
                 menuItemDeviceId = idBtn
             }
+            if (menuItemNetwork == null) {
+                val netBtn = Button(this).apply {
+                    id = View.generateViewId()
+                    isAllCaps = false
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextColor(Color.parseColor(COLOR_NEON_CYAN))
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(4) }
+                }
+                val idIdx = menuItemDeviceId?.let { menuParent.indexOfChild(it) } ?: -1
+                if (idIdx >= 0) menuParent.addView(netBtn, idIdx + 1) else menuParent.addView(netBtn)
+                menuItemNetwork = netBtn
+            }
         }
 
         rightMenuButtons = listOfNotNull(
@@ -1265,6 +1420,7 @@ class MainActivity : AppCompatActivity() {
             menuItemVideoFormat,
             menuItemLanguage,
             menuItemDeviceId,
+            menuItemNetwork,
             menuItemAddFavorites,
             menuItemEditChannel,
             menuItemPlaybackControls,
@@ -1358,6 +1514,11 @@ class MainActivity : AppCompatActivity() {
         menuItemDeviceId?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemDeviceId))
             showDeviceIdDialog()
+        }
+
+        menuItemNetwork?.setOnClickListener {
+            highlightMenuIndex(rightMenuButtons.indexOf(menuItemNetwork))
+            showNetworkQrDialog()
         }
 
         menuItemAddFavorites?.setOnClickListener {
@@ -2166,7 +2327,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 btn.setBackgroundColor(Color.TRANSPARENT)
                 btn.setTextColor(
-                    if (btn == menuItemDeviceId) Color.parseColor(COLOR_NEON_CYAN)
+                    if (btn == menuItemDeviceId || btn == menuItemNetwork) Color.parseColor(COLOR_NEON_CYAN)
                     else Color.parseColor(COLOR_TEXT_PRIMARY)
                 )
                 btn.setTypeface(null, Typeface.NORMAL)
@@ -2183,6 +2344,7 @@ class MainActivity : AppCompatActivity() {
         updateFavoriteMenuLabel()
         updateLanguageMenuLabel()
         menuItemDeviceId?.text = "ID: ${getDeviceUniqueId()}"
+        menuItemNetwork?.text = tr("menu_network")
         updateTechnicalStreamStats()
         renderSavedPlaylists()
         highlightMenuIndex(activeMenuIndex)
