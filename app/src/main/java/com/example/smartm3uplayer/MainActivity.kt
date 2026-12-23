@@ -84,6 +84,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
 import kotlin.math.abs
 
 data class TvChannel(
@@ -119,11 +121,17 @@ class MainActivity : AppCompatActivity() {
         const val LANG_RO = "ro"
         const val LANG_EN = "en"
         const val LANG_RU = "ru"
+        const val LANG_PL = "pl"
+        const val LANG_LT = "lt"
+        const val LANG_IT = "it"
+        const val LANG_PT = "pt"
 
-        private const val MIN_SPLASH_DURATION_MS = 2000L
-        private const val SPLASH_FADE_DURATION_MS = 350L
-        private const val NO_PLAYLIST_SPLASH_TIMEOUT_MS = 2000L
-        private const val STREAM_SPLASH_FALLBACK_MS = 20000L
+        private val SUPPORTED_LANGS = listOf(LANG_RO, LANG_EN, LANG_RU, LANG_PL, LANG_LT, LANG_IT, LANG_PT)
+
+        private const val MIN_SPLASH_DURATION_MS = 1500L
+        private const val SPLASH_FADE_DURATION_MS = 300L
+        private const val NO_PLAYLIST_SPLASH_TIMEOUT_MS = 1500L
+        private const val STREAM_SPLASH_FALLBACK_MS = 15000L
 
         private const val COLOR_BG_DEEP = "#E6090B14"
         private const val COLOR_DIALOG_BG = "#0C0F20"
@@ -131,7 +139,6 @@ class MainActivity : AppCompatActivity() {
         private const val COLOR_CARD_ELEVATED = "#1A1F38"
         private const val COLOR_NEON_CYAN = "#00D2FF"
         private const val COLOR_NEON_BLUE = "#3B82F6"
-        private const val COLOR_NEON_PURPLE = "#9333EA"
         private const val COLOR_NEON_MAGENTA = "#D946EF"
         private const val COLOR_STROKE_SUBTLE = "#2E365C"
         private const val COLOR_TEXT_PRIMARY = "#F8FAFC"
@@ -182,7 +189,6 @@ class MainActivity : AppCompatActivity() {
     private var menuItemSubtitleAudio: Button? = null
     private var menuItemVideoFormat: Button? = null
     private var menuItemLanguage: Button? = null
-    private var menuItemDeviceId: Button? = null
     private var menuItemNetwork: Button? = null
     private var menuItemAddFavorites: Button? = null
     private var menuItemEditChannel: Button? = null
@@ -213,12 +219,15 @@ class MainActivity : AppCompatActivity() {
     private var pendingDialogUrlInput: EditText? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor = Executors.newFixedThreadPool(3)
+    private val failedLogoUrls = mutableSetOf<String>()
+
     private val clockFormat: SimpleDateFormat
         get() = SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
             timeZone = TimeZone.getDefault()
         }
 
-    private val logoMemoryCache = object : LruCache<String, Bitmap>(80) {}
+    private val logoMemoryCache = object : LruCache<String, Bitmap>(120) {}
     private val logoDiskDir: File by lazy { File(cacheDir, "channel_logos").apply { mkdirs() } }
 
     private val clockRunnable = object : Runnable {
@@ -229,10 +238,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val hideSplashRunnable = Runnable {
-        dismissFullSplash(forceImmediate = false)
-    }
-
+    private val hideSplashRunnable = Runnable { dismissFullSplash(forceImmediate = false) }
     private val hideCenterHudRunnable = Runnable { tvCenterHud?.visibility = View.GONE }
     private val hideMainHudRunnable = Runnable {
         if (!isAnyDrawerOrMenuOpen()) {
@@ -257,7 +263,6 @@ class MainActivity : AppCompatActivity() {
     private var currentChannelIndex: Int = 0
     private var formatModeIndex: Int = 0
     private var audioTrackIndex: Int = 0
-    private var autoDetectedRatioLabel: String = ""
     private var firstLaunchLanguagePromptShown: Boolean = false
 
     private val pickLocalPlaylistLauncher =
@@ -287,7 +292,6 @@ class MainActivity : AppCompatActivity() {
         if (saved.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))) {
             return saved.uppercase(Locale.US)
         }
-
         val androidId = try {
             Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
         } catch (_: Exception) {
@@ -295,7 +299,6 @@ class MainActivity : AppCompatActivity() {
         }
         val seed = androidId.ifBlank { UUID.randomUUID().toString() }
         val hash = sha256(seed)
-
         val generated = listOf(
             "02",
             hash.substring(2, 4),
@@ -304,7 +307,6 @@ class MainActivity : AppCompatActivity() {
             hash.substring(8, 10),
             hash.substring(10, 12)
         ).joinToString(":").uppercase(Locale.US)
-
         prefs?.edit()?.putString("device_unique_mac", generated)?.apply()
         return generated
     }
@@ -336,7 +338,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
         placeFinder(0, 0)
         placeFinder(0, size - 7)
         placeFinder(size - 7, 0)
@@ -350,7 +351,6 @@ class MainActivity : AppCompatActivity() {
             val v = bVal.toInt() and 0xFF
             for (b in 7 downTo 0) bits.add((v shr b) and 1)
         }
-
         var idx = 0
         for (r in 0 until size) {
             for (c in 0 until size) {
@@ -380,82 +380,57 @@ class MainActivity : AppCompatActivity() {
         val macId = getDeviceUniqueId()
         val cleanId = getCleanPortalDeviceId()
         val portalUrl = buildWebPortalUrl()
-        val qrBitmap = generateQrBitmap(portalUrl, dp(210))
+        val qrBitmap = generateQrBitmap(portalUrl, dp(200))
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(14), dp(20), dp(10))
         }
-
         val tvId = TextView(this).apply {
-            text = "ID: $macId ($cleanId)"
+            text = "MAC / ID: $macId ($cleanId)"
             setTextColor(Color.parseColor(COLOR_NEON_CYAN))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
-
         val ivQr = ImageView(this).apply {
             setImageBitmap(qrBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = makeRoundedBg("#FFFFFF", 10)
-            layoutParams = LinearLayout.LayoutParams(dp(226), dp(226)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(216), dp(216)).apply {
                 topMargin = dp(12)
                 bottomMargin = dp(10)
             }
         }
-
         val tvUrl = TextView(this).apply {
             text = portalUrl
             setTextColor(Color.parseColor(COLOR_TEXT_MUTED))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER
         }
-
         root.addView(tvId)
         root.addView(ivQr)
         root.addView(tvUrl)
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Network")
+            .setTitle(tr("menu_network"))
             .setView(root)
             .setPositiveButton("Copiază ID") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("Device ID", cleanId))
-                showCenterHud("ID copiat: $cleanId")
+                showCenterHud("ID: $cleanId")
             }
             .setNeutralButton("Copiază link") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("Portal URL", portalUrl))
-                showCenterHud("Link copiat")
+                showCenterHud("URL")
             }
             .setNegativeButton(tr("cancel"), null)
             .create()
 
-        dialog.setOnShowListener {
-            styleNeonAlertDialog(dialog)
-        }
-        dialog.show()
-    }
-
-    private fun showDeviceIdDialog() {
-        val deviceId = getDeviceUniqueId()
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("MAC / Unique ID")
-            .setMessage("ID dispozitiv:\n$deviceId")
-            .setPositiveButton("Copiază") { _, _ ->
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("Device ID", deviceId))
-                showCenterHud("ID copiat: $deviceId")
-            }
-            .setNegativeButton(tr("cancel"), null)
-            .create()
-
-        dialog.setOnShowListener {
-            styleNeonAlertDialog(dialog)
-        }
+        dialog.setOnShowListener { styleNeonAlertDialog(dialog) }
         dialog.show()
     }
 
@@ -486,12 +461,9 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-
-        val fillPaint = Paint(paint).apply {
-            style = Paint.Style.FILL
-        }
-
+        val fillPaint = Paint(paint).apply { style = Paint.Style.FILL }
         val pad = w * 0.16f
+
         when (type) {
             "playlists" -> {
                 canvas.drawLine(pad, h * 0.28f, w - pad, h * 0.28f, paint)
@@ -520,8 +492,7 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawArc(RectF(w * 0.58f, h * 0.20f, w * 0.90f, h * 0.80f), -55f, 110f, false, paint)
             }
             "aspect" -> {
-                val rect = RectF(pad, h * 0.22f, w - pad, h * 0.78f)
-                canvas.drawRoundRect(rect, w * 0.12f, h * 0.12f, paint)
+                canvas.drawRoundRect(RectF(pad, h * 0.22f, w - pad, h * 0.78f), w * 0.12f, h * 0.12f, paint)
                 val playTri = Path().apply {
                     moveTo(w * 0.44f, h * 0.38f)
                     lineTo(w * 0.62f, h * 0.50f)
@@ -530,7 +501,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 canvas.drawPath(playTri, fillPaint)
             }
-            "language", "device_id", "network" -> {
+            "language", "network" -> {
                 val cx = w * 0.5f
                 val cy = h * 0.5f
                 val r = w * 0.34f
@@ -620,7 +591,6 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawLine(w * 0.24f, h * 0.5f, w * 0.76f, h * 0.5f, paint)
             }
         }
-
         return BitmapDrawable(resources, bmp)
     }
 
@@ -629,14 +599,10 @@ class MainActivity : AppCompatActivity() {
         radiusDp: Int,
         strokeHex: String? = null,
         strokeWidthDp: Int = 1
-    ): GradientDrawable {
-        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colorsHex).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
-            if (strokeHex != null) {
-                setStroke(dp(strokeWidthDp), Color.parseColor(strokeHex))
-            }
-        }
+    ): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colorsHex).apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radiusDp).toFloat()
+        if (strokeHex != null) setStroke(dp(strokeWidthDp), Color.parseColor(strokeHex))
     }
 
     private fun styleNeonInput(editText: EditText) {
@@ -648,9 +614,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(10)
-            }
+            ).apply { bottomMargin = dp(10) }
         }
     }
 
@@ -662,86 +626,29 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(14), dp(8), dp(14), dp(8))
             background = if (primary) {
                 makeNeonGradientBg(
-                    intArrayOf(
-                        Color.parseColor("#0284C7"),
-                        Color.parseColor("#7E22CE"),
-                        Color.parseColor("#C026D3")
-                    ),
+                    intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#7E22CE"), Color.parseColor("#C026D3")),
                     radiusDp = 8,
                     strokeHex = COLOR_NEON_CYAN
                 )
             } else {
-                makeRoundedBg(
-                    fillHex = COLOR_CARD_ELEVATED,
-                    radiusDp = 8,
-                    strokeHex = COLOR_STROKE_SUBTLE
-                )
+                makeRoundedBg(COLOR_CARD_ELEVATED, radiusDp = 8, strokeHex = COLOR_STROKE_SUBTLE)
             }
         }
     }
 
     private fun styleNeonAlertDialog(dialog: AlertDialog, inputs: List<EditText> = emptyList()) {
         inputs.forEach { styleNeonInput(it) }
-
-        dialog.window?.apply {
-            setBackgroundDrawable(
-                GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(16).toFloat()
-                    setColor(Color.parseColor(COLOR_DIALOG_BG))
-                    setStroke(dp(2), Color.parseColor(COLOR_NEON_BLUE))
-                }
-            )
-        }
-
-        val posBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        val negBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-        val neuBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-        styleNeonDialogButton(posBtn, primary = true)
-        styleNeonDialogButton(negBtn, primary = false)
-        styleNeonDialogButton(neuBtn, primary = false)
-
-        val rootDecor = dialog.window?.decorView as? ViewGroup ?: return
-        fun tintChildren(group: ViewGroup) {
-            for (i in 0 until group.childCount) {
-                val child = group.getChildAt(i)
-                when (child) {
-                    is EditText -> styleNeonInput(child)
-                    is Button -> {
-                        if (child != posBtn && child != negBtn && child != neuBtn) {
-                            styleNeonDialogButton(child, primary = false)
-                        }
-                    }
-                    is TextView -> {
-                        child.setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-                    }
-                }
-                if (child is ViewGroup) {
-                    tintChildren(child)
-                }
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.parseColor(COLOR_DIALOG_BG))
+                setStroke(dp(2), Color.parseColor(COLOR_NEON_BLUE))
             }
-        }
-        tintChildren(rootDecor)
-
-        dialog.listView?.apply {
-            divider = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    Color.parseColor("#3300D2FF"),
-                    Color.parseColor("#669333EA"),
-                    Color.parseColor("#3300D2FF")
-                )
-            ).apply {
-                setSize(0, dp(1))
-            }
-            setSelector(
-                makeNeonGradientBg(
-                    intArrayOf(Color.parseColor("#440284C7"), Color.parseColor("#449333EA")),
-                    radiusDp = 8,
-                    strokeHex = COLOR_NEON_CYAN
-                )
-            )
-        }
+        )
+        styleNeonDialogButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE), primary = true)
+        styleNeonDialogButton(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), primary = false)
+        styleNeonDialogButton(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), primary = false)
     }
 
     private fun applyNeonThemeToUi() {
@@ -751,65 +658,47 @@ class MainActivity : AppCompatActivity() {
             setStroke(dp(1), Color.parseColor("#3B2D66"))
         }
         rightOptionsMenu?.setBackgroundColor(Color.TRANSPARENT)
-
-        rightPlaylistsBox?.background = makeRoundedBg(
-            fillHex = "#101324",
-            radiusDp = 12,
-            strokeHex = "#2E365C"
-        )
-
+        rightPlaylistsBox?.background = makeRoundedBg("#101324", radiusDp = 12, strokeHex = "#2E365C")
         btnRightAddPlaylist?.apply {
             background = makeNeonGradientBg(
-                intArrayOf(
-                    Color.parseColor("#0284C7"),
-                    Color.parseColor("#6D28D9"),
-                    Color.parseColor("#C026D3")
-                ),
+                intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#6D28D9"), Color.parseColor("#C026D3")),
                 radiusDp = 10,
-                strokeHex = COLOR_NEON_CYAN,
-                strokeWidthDp = 1
+                strokeHex = COLOR_NEON_CYAN
             )
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
             compoundDrawablePadding = dp(8)
             setCompoundDrawablesWithIntrinsicBounds(createNeonVectorIcon("plus", 16, highlight = true), null, null, null)
         }
-
         leftChannelsDrawer?.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(Color.parseColor(COLOR_BG_DEEP))
             setStroke(dp(1), Color.parseColor("#2E365C"))
         }
-
         etSearchChannel?.apply {
             background = makeRoundedBg(COLOR_CARD_DARK, radiusDp = 10, strokeHex = "#3B82F6")
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor(COLOR_TEXT_MUTED))
         }
-
         topLeftStreamStats?.background = makeRoundedBg("#CC0B0D18", radiusDp = 10, strokeHex = "#2E365C")
         tvTopMiniChannel?.setTextColor(Color.parseColor(COLOR_NEON_CYAN))
         tvTopClock?.apply {
             background = makeRoundedBg("#CC0B0D18", radiusDp = 10, strokeHex = "#6D28D9")
             setTextColor(Color.WHITE)
         }
-
         tvCenterHud?.apply {
             background = makeNeonGradientBg(
                 intArrayOf(Color.parseColor("#E60F172A"), Color.parseColor("#E62E1065")),
                 radiusDp = 14,
-                strokeHex = COLOR_NEON_CYAN,
-                strokeWidthDp = 1
+                strokeHex = COLOR_NEON_CYAN
             )
             setTextColor(Color.WHITE)
         }
-
         playbackTransportBar?.background = makeRoundedBg("#E60B0D18", radiusDp = 14, strokeHex = "#6D28D9")
-        listOfNotNull(btnPrevChannel, btnPlayPause, btnNextChannel, btnCloseTransport).forEach { btn ->
-            btn.background = makeRoundedBg(COLOR_CARD_ELEVATED, radiusDp = 8, strokeHex = "#3B82F6")
-            btn.setTextColor(Color.WHITE)
+        listOfNotNull(btnPrevChannel, btnPlayPause, btnNextChannel, btnCloseTransport).forEach {
+            it.background = makeRoundedBg(COLOR_CARD_ELEVATED, radiusDp = 8, strokeHex = "#3B82F6")
+            it.setTextColor(Color.WHITE)
         }
-
         btnPlaybackControls?.apply {
             background = makeNeonGradientBg(
                 intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#9333EA")),
@@ -820,8 +709,7 @@ class MainActivity : AppCompatActivity() {
             compoundDrawablePadding = dp(6)
             setCompoundDrawablesWithIntrinsicBounds(createNeonVectorIcon("controls", 16, highlight = true), null, null, null)
         }
-
-        applyMenuIcons(activeIndex = activeMenuIndex)
+        applyMenuIcons(activeMenuIndex)
     }
 
     private fun applyMenuIcons(activeIndex: Int) {
@@ -831,7 +719,6 @@ class MainActivity : AppCompatActivity() {
             menuItemSubtitleAudio to "audio",
             menuItemVideoFormat to "aspect",
             menuItemLanguage to "language",
-            menuItemDeviceId to "device_id",
             menuItemNetwork to "network",
             menuItemAddFavorites to (if (isFav) "star_filled" else "star_outline"),
             menuItemEditChannel to "edit",
@@ -852,185 +739,203 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tr(key: String, vararg args: Any): String {
-        val roMap = mapOf(
-            "no_playlist" to "Fără playlist",
-            "no_channel" to "Niciun canal încărcat",
-            "general" to "GENERAL",
-            "all_channels" to "Toate (%d)",
-            "favorites_group" to "★ Favorite (%d)",
-            "no_saved_playlists" to "Nu ai playlisturi salvate",
-            "delete_btn" to "Șterge",
-            "delete_title" to "Șterge playlist",
-            "delete_msg" to "Sigur vrei să ștergi playlistul \"%s\"?",
-            "cancel" to "Anulează",
-            "playlist_deleted" to "Playlist șters: %s",
-            "add_playlist_title" to "Adaugă playlist",
-            "playlist_name_hint" to "Nume playlist (opțional)",
-            "playlist_url_hint" to "URL M3U / M3U8...",
-            "choose_local_file" to "Alege fișier M3U local",
-            "save_and_load" to "Salvează și încarcă",
-            "enter_url_or_file" to "Introdu un URL sau alege un fișier local",
-            "no_channels_found" to "Nu s-au găsit canale în playlist",
-            "playlist_error" to "Eroare playlist: %s",
-            "lang_menu" to "Limbă: %s",
-            "lang_dialog_title" to "Limbă interfață / Language / Язык",
-            "lang_changed" to "Limbă: %s",
-            "paused" to "Pauză",
-            "playing" to "Redare",
-            "play_btn" to "Play",
-            "pause_btn" to "Pauză",
-            "playback_controls" to "Controale redare",
-            "menu_playlists" to "Playlisturi",
-            "menu_audio" to "Audio / Subtitrări",
-            "menu_video_format" to "Aspect video",
-            "menu_network" to "Network (QR)",
-            "menu_add_fav" to "Adaugă la Favorite",
-            "menu_rem_fav" to "Scoate din Favorite",
-            "menu_edit_ch" to "Editează canal",
-            "menu_playback" to "Controale redare",
-            "menu_cast" to "Google Cast",
-            "add_playlist_btn" to "Adaugă playlist",
-            "search_hint" to "Caută canal...",
-            "video_zoom" to "Aspect video: Zoom",
-            "video_stretch" to "Aspect video: Întins",
-            "video_fit" to "Aspect video: Auto",
-            "audio_none" to "Audio / Subtitrări: Indisponibil",
-            "audio_track" to "Audio: %s",
-            "audio_auto" to "Audio: Auto",
-            "added_fav" to "Adăugat la Favorite",
-            "removed_fav" to "Scos din Favorite",
-            "edit_ch_title" to "Editează canal",
-            "ch_name_hint" to "Nume canal",
-            "ch_group_hint" to "Grup",
-            "ch_url_hint" to "URL stream",
-            "save" to "Salvează",
-            "cast_unavail" to "Google Cast / Wireless Display indisponibil",
-            "stream_error" to "Eroare: %s",
-            "volume_hud" to "Volum: %d%%",
-            "brightness_hud" to "Luminozitate: %d%%"
+        val tables = mapOf(
+            LANG_RO to mapOf(
+                "no_playlist" to "Fără playlist", "no_channel" to "Niciun canal încărcat", "general" to "GENERAL",
+                "all_channels" to "Toate (%d)", "favorites_group" to "★ Favorite (%d)",
+                "no_saved_playlists" to "Nu ai playlisturi salvate", "delete_btn" to "Șterge",
+                "delete_title" to "Șterge playlist", "delete_msg" to "Ștergi \"%s\"?", "cancel" to "Anulează",
+                "playlist_deleted" to "Șters: %s", "add_playlist_title" to "Adaugă playlist",
+                "playlist_name_hint" to "Nume (opțional)", "playlist_url_hint" to "URL M3U / M3U8...",
+                "choose_local_file" to "Alege fișier M3U local", "save_and_load" to "Salvează și încarcă",
+                "enter_url_or_file" to "Introdu URL sau fișier", "no_channels_found" to "Niciun canal găsit",
+                "playlist_error" to "Eroare: %s", "lang_menu" to "Limbă: %s",
+                "lang_dialog_title" to "Limbă / Language", "lang_changed" to "Limbă: %s",
+                "paused" to "Pauză", "playing" to "Redare", "play_btn" to "Play", "pause_btn" to "Pauză",
+                "playback_controls" to "Controale redare", "menu_playlists" to "Playlisturi",
+                "menu_audio" to "Audio / Subtitrări", "menu_video_format" to "Aspect video",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "Adaugă la Favorite",
+                "menu_rem_fav" to "Scoate din Favorite", "menu_edit_ch" to "Editează canal",
+                "menu_playback" to "Controale redare", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Adaugă playlist", "search_hint" to "Caută canal...",
+                "video_fit" to "Aspect: Auto", "video_zoom" to "Aspect: Zoom", "video_fill" to "Aspect: Umplere",
+                "audio_none" to "Audio: Indisponibil", "audio_track" to "Audio: %s", "audio_auto" to "Audio: Auto",
+                "added_fav" to "Adăugat la Favorite", "removed_fav" to "Scos din Favorite",
+                "edit_ch_title" to "Editează canal", "ch_name_hint" to "Nume canal",
+                "ch_group_hint" to "Grup", "ch_url_hint" to "URL stream", "save" to "Salvează",
+                "cast_unavail" to "Cast indisponibil", "stream_error" to "Eroare: %s",
+                "volume_hud" to "Volum: %d%%", "brightness_hud" to "Luminozitate: %d%%"
+            ),
+            LANG_EN to mapOf(
+                "no_playlist" to "No playlist", "no_channel" to "No channel loaded", "general" to "GENERAL",
+                "all_channels" to "All (%d)", "favorites_group" to "★ Favorites (%d)",
+                "no_saved_playlists" to "No saved playlists", "delete_btn" to "Delete",
+                "delete_title" to "Delete playlist", "delete_msg" to "Delete \"%s\"?", "cancel" to "Cancel",
+                "playlist_deleted" to "Deleted: %s", "add_playlist_title" to "Add Playlist",
+                "playlist_name_hint" to "Name (optional)", "playlist_url_hint" to "M3U / M3U8 URL...",
+                "choose_local_file" to "Choose local M3U file", "save_and_load" to "Save & Load",
+                "enter_url_or_file" to "Enter URL or file", "no_channels_found" to "No channels found",
+                "playlist_error" to "Error: %s", "lang_menu" to "Language: %s",
+                "lang_dialog_title" to "Interface Language", "lang_changed" to "Language: %s",
+                "paused" to "Paused", "playing" to "Playing", "play_btn" to "Play", "pause_btn" to "Pause",
+                "playback_controls" to "Playback controls", "menu_playlists" to "Playlists",
+                "menu_audio" to "Subtitle / Audio", "menu_video_format" to "Video aspect",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "Add to Favorites",
+                "menu_rem_fav" to "Remove from Favorites", "menu_edit_ch" to "Edit channel",
+                "menu_playback" to "Playback controls", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Add playlist", "search_hint" to "Search channel...",
+                "video_fit" to "Aspect: Auto", "video_zoom" to "Aspect: Zoom", "video_fill" to "Aspect: Fill",
+                "audio_none" to "Audio: None", "audio_track" to "Audio: %s", "audio_auto" to "Audio: Auto",
+                "added_fav" to "Added to Favorites", "removed_fav" to "Removed from Favorites",
+                "edit_ch_title" to "Edit channel", "ch_name_hint" to "Channel name",
+                "ch_group_hint" to "Group", "ch_url_hint" to "Stream URL", "save" to "Save",
+                "cast_unavail" to "Cast unavailable", "stream_error" to "Error: %s",
+                "volume_hud" to "Volume: %d%%", "brightness_hud" to "Brightness: %d%%"
+            ),
+            LANG_RU to mapOf(
+                "no_playlist" to "Нет плейлиста", "no_channel" to "Канал не выбран", "general" to "ОБЩИЕ",
+                "all_channels" to "Все (%d)", "favorites_group" to "★ Избранное (%d)",
+                "no_saved_playlists" to "Нет плейлистов", "delete_btn" to "Удалить",
+                "delete_title" to "Удалить плейлист", "delete_msg" to "Удалить \"%s\"?", "cancel" to "Отмена",
+                "playlist_deleted" to "Удалено: %s", "add_playlist_title" to "Добавить плейлист",
+                "playlist_name_hint" to "Имя (необязательно)", "playlist_url_hint" to "URL M3U / M3U8...",
+                "choose_local_file" to "Выбрать файл M3U", "save_and_load" to "Сохранить",
+                "enter_url_or_file" to "Введите URL или файл", "no_channels_found" to "Каналы не найдены",
+                "playlist_error" to "Ошибка: %s", "lang_menu" to "Язык: %s",
+                "lang_dialog_title" to "Язык интерфейса", "lang_changed" to "Язык: %s",
+                "paused" to "Пауза", "playing" to "Воспроизведение", "play_btn" to "Play", "pause_btn" to "Пауза",
+                "playback_controls" to "Управление", "menu_playlists" to "Плейлисты",
+                "menu_audio" to "Аудио / Субтитры", "menu_video_format" to "Формат видео",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "В избранное",
+                "menu_rem_fav" to "Убрать из избранного", "menu_edit_ch" to "Изменить канал",
+                "menu_playback" to "Управление", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Добавить плейлист", "search_hint" to "Поиск...",
+                "video_fit" to "Формат: Авто", "video_zoom" to "Формат: Zoom", "video_fill" to "Формат: Заполнение",
+                "audio_none" to "Аудио: Нет", "audio_track" to "Аудио: %s", "audio_auto" to "Аудио: Авто",
+                "added_fav" to "Добавлено", "removed_fav" to "Удалено",
+                "edit_ch_title" to "Изменить канал", "ch_name_hint" to "Название",
+                "ch_group_hint" to "Группа", "ch_url_hint" to "URL потока", "save" to "Сохранить",
+                "cast_unavail" to "Cast недоступен", "stream_error" to "Ошибка: %s",
+                "volume_hud" to "Громкость: %d%%", "brightness_hud" to "Яркость: %d%%"
+            ),
+            LANG_PL to mapOf(
+                "no_playlist" to "Brak listy", "no_channel" to "Brak kanału", "general" to "OGÓLNE",
+                "all_channels" to "Wszystkie (%d)", "favorites_group" to "★ Ulubione (%d)",
+                "no_saved_playlists" to "Brak zapisanych list", "delete_btn" to "Usuń",
+                "delete_title" to "Usuń listę", "delete_msg" to "Usunąć \"%s\"?", "cancel" to "Anuluj",
+                "playlist_deleted" to "Usunięto: %s", "add_playlist_title" to "Dodaj listę",
+                "playlist_name_hint" to "Nazwa (opcjonalnie)", "playlist_url_hint" to "URL M3U / M3U8...",
+                "choose_local_file" to "Wybierz plik M3U", "save_and_load" to "Zapisz i wczytaj",
+                "enter_url_or_file" to "Podaj URL lub plik", "no_channels_found" to "Nie znaleziono kanałów",
+                "playlist_error" to "Błąd: %s", "lang_menu" to "Język: %s",
+                "lang_dialog_title" to "Język interfejsu", "lang_changed" to "Język: %s",
+                "paused" to "Pauza", "playing" to "Odtwarzanie", "play_btn" to "Play", "pause_btn" to "Pauza",
+                "playback_controls" to "Sterowanie", "menu_playlists" to "Listy",
+                "menu_audio" to "Audio / Napisy", "menu_video_format" to "Format wideo",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "Dodaj do ulubionych",
+                "menu_rem_fav" to "Usuń z ulubionych", "menu_edit_ch" to "Edytuj kanał",
+                "menu_playback" to "Sterowanie", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Dodaj listę", "search_hint" to "Szukaj kanału...",
+                "video_fit" to "Format: Auto", "video_zoom" to "Format: Zoom", "video_fill" to "Format: Wypełnienie",
+                "audio_none" to "Audio: Brak", "audio_track" to "Audio: %s", "audio_auto" to "Audio: Auto",
+                "added_fav" to "Dodano do ulubionych", "removed_fav" to "Usunięto z ulubionych",
+                "edit_ch_title" to "Edytuj kanał", "ch_name_hint" to "Nazwa kanału",
+                "ch_group_hint" to "Grupa", "ch_url_hint" to "URL strumienia", "save" to "Zapisz",
+                "cast_unavail" to "Cast niedostępny", "stream_error" to "Błąd: %s",
+                "volume_hud" to "Głośność: %d%%", "brightness_hud" to "Jasność: %d%%"
+            ),
+            LANG_LT to mapOf(
+                "no_playlist" to "Nėra grojaraščio", "no_channel" to "Kanalas nepasirinktas", "general" to "BENDRI",
+                "all_channels" to "Visi (%d)", "favorites_group" to "★ Mėgstamiausi (%d)",
+                "no_saved_playlists" to "Nėra išsaugotų sąrašų", "delete_btn" to "Šalinti",
+                "delete_title" to "Šalinti sąrašą", "delete_msg" to "Šalinti „%s“?", "cancel" to "Atšaukti",
+                "playlist_deleted" to "Pašalinta: %s", "add_playlist_title" to "Pridėti sąrašą",
+                "playlist_name_hint" to "Pavadinimas", "playlist_url_hint" to "M3U / M3U8 URL...",
+                "choose_local_file" to "Pasirinkti M3U failą", "save_and_load" to "Įrašyti ir įkelti",
+                "enter_url_or_file" to "Įveskite URL arba failą", "no_channels_found" to "Kanalų nerasta",
+                "playlist_error" to "Klaida: %s", "lang_menu" to "Kalba: %s",
+                "lang_dialog_title" to "Sąsajos kalba", "lang_changed" to "Kalba: %s",
+                "paused" to "Pauzė", "playing" to "Atkuriama", "play_btn" to "Play", "pause_btn" to "Pauzė",
+                "playback_controls" to "Valdymas", "menu_playlists" to "Grojaraščiai",
+                "menu_audio" to "Garsas / Subtitrai", "menu_video_format" to "Vaizdo formatas",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "Į mėgstamiausius",
+                "menu_rem_fav" to "Pašalinti iš mėgstamiausių", "menu_edit_ch" to "Keisti kanalą",
+                "menu_playback" to "Valdymas", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Pridėti sąrašą", "search_hint" to "Ieškoti kanalo...",
+                "video_fit" to "Formatas: Auto", "video_zoom" to "Formatas: Zoom", "video_fill" to "Formatas: Užpildyti",
+                "audio_none" to "Garsas: Nėra", "audio_track" to "Garsas: %s", "audio_auto" to "Garsas: Auto",
+                "added_fav" to "Pridėta", "removed_fav" to "Pašalinta",
+                "edit_ch_title" to "Keisti kanalą", "ch_name_hint" to "Kanalo pavadinimas",
+                "ch_group_hint" to "Grupė", "ch_url_hint" to "Srauto URL", "save" to "Įrašyti",
+                "cast_unavail" to "Cast negalimas", "stream_error" to "Klaida: %s",
+                "volume_hud" to "Garsumas: %d%%", "brightness_hud" to "Ryškumas: %d%%"
+            ),
+            LANG_IT to mapOf(
+                "no_playlist" to "Nessuna playlist", "no_channel" to "Nessun canale", "general" to "GENERALE",
+                "all_channels" to "Tutti (%d)", "favorites_group" to "★ Preferiti (%d)",
+                "no_saved_playlists" to "Nessuna playlist salvata", "delete_btn" to "Elimina",
+                "delete_title" to "Elimina playlist", "delete_msg" to "Eliminare \"%s\"?", "cancel" to "Annulla",
+                "playlist_deleted" to "Eliminata: %s", "add_playlist_title" to "Aggiungi playlist",
+                "playlist_name_hint" to "Nome (opzionale)", "playlist_url_hint" to "URL M3U / M3U8...",
+                "choose_local_file" to "Scegli file M3U locale", "save_and_load" to "Salva e carica",
+                "enter_url_or_file" to "Inserisci URL o file", "no_channels_found" to "Nessun canale trovato",
+                "playlist_error" to "Errore: %s", "lang_menu" to "Lingua: %s",
+                "lang_dialog_title" to "Lingua interfaccia", "lang_changed" to "Lingua: %s",
+                "paused" to "Pausa", "playing" to "Riproduzione", "play_btn" to "Play", "pause_btn" to "Pausa",
+                "playback_controls" to "Controlli", "menu_playlists" to "Playlist",
+                "menu_audio" to "Audio / Sottotitoli", "menu_video_format" to "Formato video",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "Aggiungi ai preferiti",
+                "menu_rem_fav" to "Rimuovi dai preferiti", "menu_edit_ch" to "Modifica canale",
+                "menu_playback" to "Controlli", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Aggiungi playlist", "search_hint" to "Cerca canale...",
+                "video_fit" to "Formato: Auto", "video_zoom" to "Formato: Zoom", "video_fill" to "Formato: Riempi",
+                "audio_none" to "Audio: Nessuno", "audio_track" to "Audio: %s", "audio_auto" to "Audio: Auto",
+                "added_fav" to "Aggiunto ai preferiti", "removed_fav" to "Rimosso dai preferiti",
+                "edit_ch_title" to "Modifica canale", "ch_name_hint" to "Nome canale",
+                "ch_group_hint" to "Gruppo", "ch_url_hint" to "URL flusso", "save" to "Salva",
+                "cast_unavail" to "Cast non disponibile", "stream_error" to "Errore: %s",
+                "volume_hud" to "Volume: %d%%", "brightness_hud" to "Luminosità: %d%%"
+            ),
+            LANG_PT to mapOf(
+                "no_playlist" to "Sem playlist", "no_channel" to "Nenhum canal", "general" to "GERAL",
+                "all_channels" to "Todos (%d)", "favorites_group" to "★ Favoritos (%d)",
+                "no_saved_playlists" to "Sem playlists guardadas", "delete_btn" to "Apagar",
+                "delete_title" to "Apagar playlist", "delete_msg" to "Apagar \"%s\"?", "cancel" to "Cancelar",
+                "playlist_deleted" to "Apagada: %s", "add_playlist_title" to "Adicionar playlist",
+                "playlist_name_hint" to "Nome (opcional)", "playlist_url_hint" to "URL M3U / M3U8...",
+                "choose_local_file" to "Escolher ficheiro M3U", "save_and_load" to "Guardar e carregar",
+                "enter_url_or_file" to "Insira URL ou ficheiro", "no_channels_found" to "Nenhum canal encontrado",
+                "playlist_error" to "Erro: %s", "lang_menu" to "Idioma: %s",
+                "lang_dialog_title" to "Idioma da interface", "lang_changed" to "Idioma: %s",
+                "paused" to "Pausa", "playing" to "A reproduzir", "play_btn" to "Play", "pause_btn" to "Pausa",
+                "playback_controls" to "Controlos", "menu_playlists" to "Playlists",
+                "menu_audio" to "Áudio / Legendas", "menu_video_format" to "Formato de vídeo",
+                "menu_network" to "Network (QR)", "menu_add_fav" to "Adicionar aos favoritos",
+                "menu_rem_fav" to "Remover dos favoritos", "menu_edit_ch" to "Editar canal",
+                "menu_playback" to "Controlos", "menu_cast" to "Google Cast",
+                "add_playlist_btn" to "Adicionar playlist", "search_hint" to "Pesquisar canal...",
+                "video_fit" to "Formato: Auto", "video_zoom" to "Formato: Zoom", "video_fill" to "Formato: Preencher",
+                "audio_none" to "Áudio: Nenhum", "audio_track" to "Áudio: %s", "audio_auto" to "Áudio: Auto",
+                "added_fav" to "Adicionado", "removed_fav" to "Removido",
+                "edit_ch_title" to "Editar canal", "ch_name_hint" to "Nome do canal",
+                "ch_group_hint" to "Grupo", "ch_url_hint" to "URL do fluxo", "save" to "Guardar",
+                "cast_unavail" to "Cast indisponível", "stream_error" to "Erro: %s",
+                "volume_hud" to "Volume: %d%%", "brightness_hud" to "Brilho: %d%%"
+            )
         )
-        val enMap = mapOf(
-            "no_playlist" to "No playlist",
-            "no_channel" to "No channel loaded",
-            "general" to "GENERAL",
-            "all_channels" to "All (%d)",
-            "favorites_group" to "★ Favorites (%d)",
-            "no_saved_playlists" to "No saved playlists",
-            "delete_btn" to "Delete",
-            "delete_title" to "Delete playlist",
-            "delete_msg" to "Delete playlist \"%s\"?",
-            "cancel" to "Cancel",
-            "playlist_deleted" to "Playlist deleted: %s",
-            "add_playlist_title" to "Add Playlist",
-            "playlist_name_hint" to "Playlist name (optional)",
-            "playlist_url_hint" to "M3U / M3U8 URL...",
-            "choose_local_file" to "Choose local M3U file",
-            "save_and_load" to "Save & Load",
-            "enter_url_or_file" to "Enter URL or pick a local file",
-            "no_channels_found" to "No channels found in playlist",
-            "playlist_error" to "Playlist error: %s",
-            "lang_menu" to "Language: %s",
-            "lang_dialog_title" to "Interface Language / Limbă / Язык",
-            "lang_changed" to "Language: %s",
-            "paused" to "Paused",
-            "playing" to "Playing",
-            "play_btn" to "Play",
-            "pause_btn" to "Pause",
-            "playback_controls" to "Playback controls",
-            "menu_playlists" to "Playlists",
-            "menu_audio" to "Subtitle / Audio",
-            "menu_video_format" to "Video aspect",
-            "menu_network" to "Network (QR)",
-            "menu_add_fav" to "Add to Favorites",
-            "menu_rem_fav" to "Remove from Favorites",
-            "menu_edit_ch" to "Edit channel",
-            "menu_playback" to "Playback controls",
-            "menu_cast" to "Google Cast",
-            "add_playlist_btn" to "Add playlist",
-            "search_hint" to "Search channel...",
-            "video_zoom" to "Aspect: Zoom",
-            "video_stretch" to "Aspect: Stretch",
-            "video_fit" to "Aspect: Auto",
-            "audio_none" to "Subtitle / Audio: None",
-            "audio_track" to "Audio: %s",
-            "audio_auto" to "Audio: Auto",
-            "added_fav" to "Added to Favorites",
-            "removed_fav" to "Removed from Favorites",
-            "edit_ch_title" to "Edit channel",
-            "ch_name_hint" to "Channel name",
-            "ch_group_hint" to "Group",
-            "ch_url_hint" to "Stream URL",
-            "save" to "Save",
-            "cast_unavail" to "Google Cast / Wireless Display unavailable",
-            "stream_error" to "Error: %s",
-            "volume_hud" to "Volume: %d%%",
-            "brightness_hud" to "Brightness: %d%%"
-        )
-        val ruMap = mapOf(
-            "no_playlist" to "Нет плейлиста",
-            "no_channel" to "Канал не выбран",
-            "general" to "ОБЩИЕ",
-            "all_channels" to "Все (%d)",
-            "favorites_group" to "★ Избранное (%d)",
-            "no_saved_playlists" to "Нет сохранённых плейлистов",
-            "delete_btn" to "Удалить",
-            "delete_title" to "Удалить плейлист",
-            "delete_msg" to "Удалить плейлист \"%s\"?",
-            "cancel" to "Отмена",
-            "playlist_deleted" to "Плейлист удалён: %s",
-            "add_playlist_title" to "Добавить плейлист",
-            "playlist_name_hint" to "Название плейлиста (необязательно)",
-            "playlist_url_hint" to "Ссылка M3U / M3U8...",
-            "choose_local_file" to "Выбрать локальный M3U файл",
-            "save_and_load" to "Сохранить и открыть",
-            "enter_url_or_file" to "Введите ссылку или выберите файл",
-            "no_channels_found" to "Каналы в плейлисте не найдены",
-            "playlist_error" to "Ошибка плейлиста: %s",
-            "lang_menu" to "Язык: %s",
-            "lang_dialog_title" to "Язык интерфейса / Language / Limbă",
-            "lang_changed" to "Язык: %s",
-            "paused" to "Пауза",
-            "playing" to "Воспроизведение",
-            "play_btn" to "Play",
-            "pause_btn" to "Пауза",
-            "playback_controls" to "Управление",
-            "menu_playlists" to "Плейлисты",
-            "menu_audio" to "Аудио / Субтитры",
-            "menu_video_format" to "Формат видео",
-            "menu_network" to "Network (QR)",
-            "menu_add_fav" to "В избранное",
-            "menu_rem_fav" to "Убрать из избранного",
-            "menu_edit_ch" to "Изменить канал",
-            "menu_playback" to "Управление",
-            "menu_cast" to "Google Cast",
-            "add_playlist_btn" to "Добавить плейлист",
-            "search_hint" to "Поиск канала...",
-            "video_zoom" to "Формат: Zoom",
-            "video_stretch" to "Формат: Растянуть",
-            "video_fit" to "Формат: Авто",
-            "audio_none" to "Аудио / Субтитры: Нет",
-            "audio_track" to "Аудио: %s",
-            "audio_auto" to "Аудио: Авто",
-            "added_fav" to "Добавлено в избранное",
-            "removed_fav" to "Удалено из избранного",
-            "edit_ch_title" to "Изменить канал",
-            "ch_name_hint" to "Название канала",
-            "ch_group_hint" to "Группа",
-            "ch_url_hint" to "Ссылка потока",
-            "save" to "Сохранить",
-            "cast_unavail" to "Google Cast / Wireless Display недоступен",
-            "stream_error" to "Ошибка: %s",
-            "volume_hud" to "Громкость: %d%%",
-            "brightness_hud" to "Яркость: %d%%"
-        )
-
-        val table = when (uiLang) {
-            LANG_EN -> enMap
-            LANG_RU -> ruMap
-            else -> roMap
-        }
-        val template = table[key] ?: enMap[key] ?: key
+        val table = tables[uiLang] ?: tables[LANG_EN]!!
+        val template = table[key] ?: tables[LANG_EN]!![key] ?: key
         return if (args.isEmpty()) template else String.format(Locale.getDefault(), template, *args)
+    }
+
+    private fun currentLanguageDisplayName(): String = when (uiLang) {
+        LANG_EN -> "English"
+        LANG_RU -> "Русский"
+        LANG_PL -> "Polski"
+        LANG_LT -> "Lietuvių"
+        LANG_IT -> "Italiano"
+        LANG_PT -> "Português"
+        else -> "Română"
     }
 
     private fun applyUiLanguage() {
@@ -1039,8 +944,7 @@ class MainActivity : AppCompatActivity() {
         btnRightAddPlaylist?.text = tr("add_playlist_btn")
         menuItemSubtitleAudio?.text = tr("menu_audio")
         menuItemVideoFormat?.text = tr("menu_video_format")
-        updateLanguageMenuLabel()
-        menuItemDeviceId?.text = "ID: ${getDeviceUniqueId()}"
+        menuItemLanguage?.text = tr("lang_menu", currentLanguageDisplayName())
         menuItemNetwork?.text = tr("menu_network")
         updateFavoriteMenuLabel()
         menuItemEditChannel?.text = tr("menu_edit_ch")
@@ -1058,25 +962,21 @@ class MainActivity : AppCompatActivity() {
         filterChannels(selectedGroup, etSearchChannel?.text?.toString().orEmpty())
     }
 
-    private fun currentLanguageDisplayName(): String = when (uiLang) {
-        LANG_EN -> "English"
-        LANG_RU -> "Русский"
-        else -> "Română"
-    }
-
-    private fun updateLanguageMenuLabel() {
-        menuItemLanguage?.text = tr("lang_menu", currentLanguageDisplayName())
-    }
-
     private fun showLanguageSelectorDialog(markFirstLaunchDone: Boolean = false) {
-        val codes = listOf(LANG_RO, LANG_EN, LANG_RU)
-        val labels = arrayOf("Română", "English", "Русский")
-        val checkedIdx = codes.indexOf(uiLang).coerceAtLeast(0)
-
+        val labels = arrayOf(
+            "Română",
+            "English",
+            "Русский",
+            "Polski",
+            "Lietuvių",
+            "Italiano",
+            "Português"
+        )
+        val checkedIdx = SUPPORTED_LANGS.indexOf(uiLang).coerceAtLeast(0)
         val dialog = AlertDialog.Builder(this)
             .setTitle(tr("lang_dialog_title"))
             .setSingleChoiceItems(labels, checkedIdx) { dlg, which ->
-                uiLang = codes.getOrElse(which) { LANG_RO }
+                uiLang = SUPPORTED_LANGS.getOrElse(which) { LANG_RO }
                 prefs?.edit()
                     ?.putString("ui_lang", uiLang)
                     ?.putBoolean("first_launch_lang_asked", true)
@@ -1086,16 +986,11 @@ class MainActivity : AppCompatActivity() {
                 showCenterHud(tr("lang_changed", currentLanguageDisplayName()))
             }
             .setNegativeButton(tr("cancel")) { dlg, _ ->
-                if (markFirstLaunchDone) {
-                    prefs?.edit()?.putBoolean("first_launch_lang_asked", true)?.apply()
-                }
+                if (markFirstLaunchDone) prefs?.edit()?.putBoolean("first_launch_lang_asked", true)?.apply()
                 dlg.dismiss()
             }
             .create()
-
-        dialog.setOnShowListener {
-            styleNeonAlertDialog(dialog)
-        }
+        dialog.setOnShowListener { styleNeonAlertDialog(dialog) }
         dialog.show()
     }
 
@@ -1104,9 +999,7 @@ class MainActivity : AppCompatActivity() {
         if (!alreadyAsked && !firstLaunchLanguagePromptShown) {
             firstLaunchLanguagePromptShown = true
             uiHandler.postDelayed({
-                if (!isFinishing && !isDestroyed) {
-                    showLanguageSelectorDialog(markFirstLaunchDone = true)
-                }
+                if (!isFinishing && !isDestroyed) showLanguageSelectorDialog(markFirstLaunchDone = true)
             }, 600L)
         }
     }
@@ -1114,9 +1007,7 @@ class MainActivity : AppCompatActivity() {
     private fun syncClockVisibility() {
         val shouldShow = mainHudOverlay?.visibility == View.VISIBLE || isAnyDrawerOrMenuOpen()
         tvTopClock?.visibility = if (shouldShow) View.VISIBLE else View.GONE
-        if (shouldShow) {
-            tvTopClock?.text = clockFormat.format(Date())
-        }
+        if (shouldShow) tvTopClock?.text = clockFormat.format(Date())
     }
 
     private fun ensureSplashOverlayViews() {
@@ -1125,10 +1016,7 @@ class MainActivity : AppCompatActivity() {
             val overlay = FrameLayout(this).apply {
                 id = View.generateViewId()
                 setBackgroundColor(Color.BLACK)
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 isClickable = false
                 isFocusable = false
             }
@@ -1136,10 +1024,7 @@ class MainActivity : AppCompatActivity() {
                 id = View.generateViewId()
                 setImageResource(R.drawable.app_logo)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                ).apply {
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                     val pad = dp(16)
                     setMargins(pad, pad, pad, pad)
                 }
@@ -1150,9 +1035,6 @@ class MainActivity : AppCompatActivity() {
             root?.addView(overlay)
             splashFullOverlay = overlay
             ivFullSplashLogo = logo
-        } else {
-            splashFullOverlay?.setBackgroundColor(Color.BLACK)
-            ivFullSplashLogo?.setImageResource(R.drawable.app_logo)
         }
     }
 
@@ -1163,16 +1045,9 @@ class MainActivity : AppCompatActivity() {
         splashShownAtElapsedMs = SystemClock.elapsedRealtime()
         splashFullOverlay?.apply {
             animate().cancel()
-            isClickable = false
-            isFocusable = false
             alpha = 1f
             visibility = View.VISIBLE
             bringToFront()
-        }
-        ivFullSplashLogo?.apply {
-            isClickable = false
-            isFocusable = false
-            visibility = View.VISIBLE
         }
         uiHandler.postDelayed(hideSplashRunnable, effectiveTimeout)
     }
@@ -1180,35 +1055,24 @@ class MainActivity : AppCompatActivity() {
     private fun dismissFullSplash(forceImmediate: Boolean = false) {
         val overlay = splashFullOverlay ?: return
         if (overlay.visibility != View.VISIBLE && overlay.alpha == 0f) return
-
         val elapsed = SystemClock.elapsedRealtime() - splashShownAtElapsedMs
-        val remainingMinMs = MIN_SPLASH_DURATION_MS - elapsed
-        if (!forceImmediate && remainingMinMs > 0L) {
+        val remaining = MIN_SPLASH_DURATION_MS - elapsed
+        if (!forceImmediate && remaining > 0L) {
             uiHandler.removeCallbacks(hideSplashRunnable)
-            uiHandler.postDelayed(hideSplashRunnable, remainingMinMs)
+            uiHandler.postDelayed(hideSplashRunnable, remaining)
             return
         }
-
         uiHandler.removeCallbacks(hideSplashRunnable)
         if (forceImmediate) {
             overlay.animate().cancel()
             overlay.visibility = View.GONE
             overlay.alpha = 1f
-            overlay.isClickable = false
-            overlay.isFocusable = false
             return
         }
-
-        overlay.animate()
-            .alpha(0f)
-            .setDuration(SPLASH_FADE_DURATION_MS)
-            .withEndAction {
-                overlay.visibility = View.GONE
-                overlay.alpha = 1f
-                overlay.isClickable = false
-                overlay.isFocusable = false
-            }
-            .start()
+        overlay.animate().alpha(0f).setDuration(SPLASH_FADE_DURATION_MS).withEndAction {
+            overlay.visibility = View.GONE
+            overlay.alpha = 1f
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1222,14 +1086,11 @@ class MainActivity : AppCompatActivity() {
         maxVolume = (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
 
         val savedBrightness = prefs?.getFloat("screen_brightness", 0.7f)?.coerceIn(0.05f, 1.0f) ?: 0.7f
-        val attrs = window.attributes
-        attrs.screenBrightness = savedBrightness
-        window.attributes = attrs
+        window.attributes = window.attributes.apply { screenBrightness = savedBrightness }
 
         customUserAgent = prefs?.getString("custom_user_agent", DEFAULT_USER_AGENT)?.trim().orEmpty().ifEmpty { DEFAULT_USER_AGENT }
         customReferer = prefs?.getString("custom_referer", "")?.trim().orEmpty()
-
-        uiLang = prefs?.getString("ui_lang", LANG_RO)?.takeIf { it in listOf(LANG_RO, LANG_EN, LANG_RU) } ?: LANG_RO
+        uiLang = prefs?.getString("ui_lang", LANG_RO)?.takeIf { it in SUPPORTED_LANGS } ?: LANG_RO
         getDeviceUniqueId()
 
         bindViews()
@@ -1244,7 +1105,7 @@ class MainActivity : AppCompatActivity() {
         applyUiLanguage()
         promptLanguageIfFirstLaunch()
 
-        formatModeIndex = prefs?.getInt("format_mode", 0) ?: 0
+        formatModeIndex = prefs?.getInt("format_mode", 0)?.coerceIn(0, 2) ?: 0
         applyVideoFormat(formatModeIndex, showToast = false)
 
         uiHandler.post(clockRunnable)
@@ -1252,7 +1113,6 @@ class MainActivity : AppCompatActivity() {
 
         val lastSource = prefs?.getString("active_playlist_source", "").orEmpty()
         if (lastSource.isNotEmpty()) {
-            showBackgroundSplash(STREAM_SPLASH_FALLBACK_MS)
             val match = savedPlaylists.firstOrNull { it.source == lastSource }
                 ?: SavedPlaylist(
                     name = derivePlaylistLabel(lastSource),
@@ -1261,7 +1121,6 @@ class MainActivity : AppCompatActivity() {
                 )
             activatePlaylist(match, restoreLastChannel = true)
         } else {
-            showBackgroundSplash(NO_PLAYLIST_SPLASH_TIMEOUT_MS)
             rightPlaylistsBox?.visibility = View.VISIBLE
             openRightMenu()
         }
@@ -1283,57 +1142,39 @@ class MainActivity : AppCompatActivity() {
 
         tvTopClock = findViewById(R.id.tvTopClock)
         mainHudOverlay = findViewById(R.id.mainHudOverlay)
-        tvPlaylistNameBadge = findViewById(R.id.tvPlaylistNameBadge)
-        tvPlaylistNameBadge?.visibility = View.GONE
+        tvPlaylistNameBadge = findViewById(R.id.tvPlaylistNameBadge)?.apply { visibility = View.GONE }
         tvGroupNameBadge = findViewById(R.id.tvGroupNameBadge)
         tvCardChannelName = findViewById(R.id.tvCardChannelName)
         tvCardChannelNumber = findViewById(R.id.tvCardChannelNumber)
         btnPlaybackControls = findViewById(R.id.btnPlaybackControls)
 
-        if (tvCardChannelName != null) {
-            val parentRow = tvCardChannelName?.parent as? ViewGroup
-            if (parentRow != null && ivCardChannelLogo == null) {
-                val logoView = ImageView(this).apply {
+        if (tvCardChannelName != null && ivCardChannelLogo == null) {
+            (tvCardChannelName?.parent as? ViewGroup)?.addView(
+                ImageView(this).apply {
                     id = View.generateViewId()
-                    layoutParams = LinearLayout.LayoutParams(dp(56), dp(36)).apply {
-                        leftMargin = dp(10)
-                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(56), dp(36)).apply { leftMargin = dp(10) }
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     visibility = View.GONE
-                }
-                parentRow.addView(logoView)
-                ivCardChannelLogo = logoView
-            }
+                }.also { ivCardChannelLogo = it }
+            )
         }
-
-        if (tvTopMiniChannel != null) {
-            val topParent = tvTopMiniChannel?.parent as? ViewGroup
-            if (topParent != null && ivTopMiniLogo == null) {
-                val topLogo = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(24)).apply {
-                        leftMargin = dp(6)
-                    }
+        if (tvTopMiniChannel != null && ivTopMiniLogo == null) {
+            (tvTopMiniChannel?.parent as? ViewGroup)?.addView(
+                ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(24)).apply { leftMargin = dp(6) }
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     visibility = View.GONE
-                }
-                topParent.addView(topLogo)
-                ivTopMiniLogo = topLogo
-            }
+                }.also { ivTopMiniLogo = it }
+            )
         }
-
-        if (tvCenterChannelTitle != null) {
-            val centerParent = tvCenterChannelTitle?.parent as? ViewGroup
-            if (centerParent != null && ivCenterChannelLogo == null) {
-                val centerLogo = ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(30)).apply {
-                        leftMargin = dp(8)
-                    }
+        if (tvCenterChannelTitle != null && ivCenterChannelLogo == null) {
+            (tvCenterChannelTitle?.parent as? ViewGroup)?.addView(
+                ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(30)).apply { leftMargin = dp(8) }
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     visibility = View.GONE
-                }
-                centerParent.addView(centerLogo)
-                ivCenterChannelLogo = centerLogo
-            }
+                }.also { ivCenterChannelLogo = it }
+            )
         }
 
         playbackTransportBar = findViewById(R.id.playbackTransportBar)
@@ -1368,31 +1209,10 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
                     setBackgroundColor(Color.TRANSPARENT)
                     setPadding(dp(14), dp(10), dp(14), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(4) }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
                 }
                 if (videoIdx >= 0) menuParent.addView(langBtn, videoIdx + 1) else menuParent.addView(langBtn)
                 menuItemLanguage = langBtn
-            }
-            if (menuItemDeviceId == null) {
-                val idBtn = Button(this).apply {
-                    id = View.generateViewId()
-                    isAllCaps = false
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setTextColor(Color.parseColor(COLOR_NEON_CYAN))
-                    setBackgroundColor(Color.TRANSPARENT)
-                    setPadding(dp(14), dp(10), dp(14), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(4) }
-                }
-                val langIdx = menuItemLanguage?.let { menuParent.indexOfChild(it) } ?: -1
-                if (langIdx >= 0) menuParent.addView(idBtn, langIdx + 1) else menuParent.addView(idBtn)
-                menuItemDeviceId = idBtn
             }
             if (menuItemNetwork == null) {
                 val netBtn = Button(this).apply {
@@ -1403,13 +1223,10 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(Color.parseColor(COLOR_NEON_CYAN))
                     setBackgroundColor(Color.TRANSPARENT)
                     setPadding(dp(14), dp(10), dp(14), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(4) }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
                 }
-                val idIdx = menuItemDeviceId?.let { menuParent.indexOfChild(it) } ?: -1
-                if (idIdx >= 0) menuParent.addView(netBtn, idIdx + 1) else menuParent.addView(netBtn)
+                val langIdx = menuItemLanguage?.let { menuParent.indexOfChild(it) } ?: -1
+                if (langIdx >= 0) menuParent.addView(netBtn, langIdx + 1) else menuParent.addView(netBtn)
                 menuItemNetwork = netBtn
             }
         }
@@ -1419,7 +1236,6 @@ class MainActivity : AppCompatActivity() {
             menuItemSubtitleAudio,
             menuItemVideoFormat,
             menuItemLanguage,
-            menuItemDeviceId,
             menuItemNetwork,
             menuItemAddFavorites,
             menuItemEditChannel,
@@ -1436,24 +1252,18 @@ class MainActivity : AppCompatActivity() {
         etSearchChannel = findViewById(R.id.etSearchChannel)
         groupsRow = findViewById(R.id.groupsRow)
         lvChannels = findViewById(R.id.lvChannels)
-
         tvCenterHud = findViewById(R.id.tvCenterHud)
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
-    private fun makeRoundedBg(fillHex: String, radiusDp: Int, strokeHex: String? = null): GradientDrawable {
-        return GradientDrawable().apply {
+    private fun makeRoundedBg(fillHex: String, radiusDp: Int, strokeHex: String? = null): GradientDrawable =
+        GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radiusDp).toFloat()
             setColor(Color.parseColor(fillHex))
-            if (strokeHex != null) {
-                setStroke(dp(1), Color.parseColor(strokeHex))
-            }
+            if (strokeHex != null) setStroke(dp(1), Color.parseColor(strokeHex))
         }
-    }
 
     private fun setupListeners() {
         btnPlaybackControls?.setOnClickListener {
@@ -1461,15 +1271,12 @@ class MainActivity : AppCompatActivity() {
             playbackTransportBar?.visibility = View.VISIBLE
             syncClockVisibility()
         }
-
         btnCloseTransport?.setOnClickListener {
             playbackTransportBar?.visibility = View.GONE
             showMainHudTemporarily(3500L)
         }
-
         btnPrevChannel?.setOnClickListener { switchChannelByOffset(-1) }
         btnNextChannel?.setOnClickListener { switchChannelByOffset(1) }
-
         btnPlayPause?.setOnClickListener {
             val exo = player ?: return@setOnClickListener
             if (exo.isPlaying) {
@@ -1482,55 +1289,39 @@ class MainActivity : AppCompatActivity() {
                 showCenterHud(tr("playing"))
             }
         }
-
         menuItemPlaylists?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemPlaylists))
             val box = rightPlaylistsBox ?: return@setOnClickListener
             box.visibility = if (box.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             renderSavedPlaylists()
         }
-
-        btnRightAddPlaylist?.setOnClickListener {
-            showAddPlaylistDialog()
-        }
-
+        btnRightAddPlaylist?.setOnClickListener { showAddPlaylistDialog() }
         menuItemSubtitleAudio?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemSubtitleAudio))
             cycleAudioOrSubtitleTrack()
         }
-
         menuItemVideoFormat?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemVideoFormat))
             formatModeIndex = (formatModeIndex + 1) % 3
             prefs?.edit()?.putInt("format_mode", formatModeIndex)?.apply()
             applyVideoFormat(formatModeIndex, showToast = true)
         }
-
         menuItemLanguage?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemLanguage))
             showLanguageSelectorDialog(markFirstLaunchDone = true)
         }
-
-        menuItemDeviceId?.setOnClickListener {
-            highlightMenuIndex(rightMenuButtons.indexOf(menuItemDeviceId))
-            showDeviceIdDialog()
-        }
-
         menuItemNetwork?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemNetwork))
             showNetworkQrDialog()
         }
-
         menuItemAddFavorites?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemAddFavorites))
             toggleFavoriteCurrentChannel()
         }
-
         menuItemEditChannel?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemEditChannel))
             showEditChannelDialog()
         }
-
         menuItemPlaybackControls?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemPlaybackControls))
             closeRightMenu()
@@ -1538,13 +1329,11 @@ class MainActivity : AppCompatActivity() {
             playbackTransportBar?.visibility = View.VISIBLE
             syncClockVisibility()
         }
-
         menuItemGoogleCast?.setOnClickListener {
             highlightMenuIndex(rightMenuButtons.indexOf(menuItemGoogleCast))
             closeRightMenu()
             openCastSettings()
         }
-
         etSearchChannel?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -1552,7 +1341,6 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-
         lvChannels?.setOnItemClickListener { _, _, position, _ ->
             if (position in visibleChannels.indices) {
                 currentChannelIndex = position
@@ -1567,29 +1355,18 @@ class MainActivity : AppCompatActivity() {
     private fun scrollChannelsListToCurrentPosition() {
         val list = lvChannels ?: return
         if (visibleChannels.isEmpty()) return
-
         val activeCh = currentChannel
-        val targetIdx = when {
-            activeCh != null -> {
-                val found = visibleChannels.indexOfFirst { it.url == activeCh.url || it.number == activeCh.number }
-                if (found >= 0) found else currentChannelIndex.coerceIn(0, visibleChannels.lastIndex)
-            }
-            else -> prefs?.getInt("last_visible_channel_index", currentChannelIndex)
-                ?.coerceIn(0, visibleChannels.lastIndex) ?: 0
+        val targetIdx = if (activeCh != null) {
+            val found = visibleChannels.indexOfFirst { it.url == activeCh.url || it.number == activeCh.number }
+            if (found >= 0) found else currentChannelIndex.coerceIn(0, visibleChannels.lastIndex)
+        } else {
+            currentChannelIndex.coerceIn(0, visibleChannels.lastIndex)
         }
-
         currentChannelIndex = targetIdx
-        prefs?.edit()?.putInt("last_visible_channel_index", targetIdx)?.apply()
-
         list.post {
             val h = list.height
-            val approxItemHeight = dp(42)
-            if (h > 0) {
-                val centerOffset = ((h - approxItemHeight) / 2).coerceAtLeast(0)
-                list.setSelectionFromTop(targetIdx, centerOffset)
-            } else {
-                list.setSelection(targetIdx)
-            }
+            if (h > 0) list.setSelectionFromTop(targetIdx, ((h - dp(42)) / 2).coerceAtLeast(0))
+            else list.setSelection(targetIdx)
         }
     }
 
@@ -1598,10 +1375,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(8))
         }
-        val etName = EditText(this).apply {
-            hint = tr("playlist_name_hint")
-            setSingleLine(true)
-        }
+        val etName = EditText(this).apply { hint = tr("playlist_name_hint"); setSingleLine(true) }
         val etUrl = EditText(this).apply {
             hint = tr("playlist_url_hint")
             inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -1611,7 +1385,7 @@ class MainActivity : AppCompatActivity() {
             text = tr("choose_local_file")
             isAllCaps = false
             compoundDrawablePadding = dp(8)
-            setCompoundDrawablesWithIntrinsicBounds(createNeonVectorIcon("folder", 18, highlight = false), null, null, null)
+            setCompoundDrawablesWithIntrinsicBounds(createNeonVectorIcon("folder", 18), null, null, null)
             setOnClickListener {
                 pendingDialogNameInput = etName
                 pendingDialogUrlInput = etUrl
@@ -1631,7 +1405,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, tr("enter_url_or_file"), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                val isLocal = raw.startsWith("content://", ignoreCase = true) || raw.startsWith("file://", ignoreCase = true)
+                val isLocal = raw.startsWith("content://", true) || raw.startsWith("file://", true)
                 val source = if (isLocal) raw else normalizeUrl(raw)
                 val name = etName.text.toString().trim().ifEmpty { derivePlaylistLabel(source) }
                 val entry = upsertSavedPlaylist(name, source, isLocal)
@@ -1652,22 +1426,20 @@ class MainActivity : AppCompatActivity() {
     private fun loadChannelLogoInto(imageView: ImageView?, rawLogoUrl: String, playlistSource: String) {
         val iv = imageView ?: return
         val resolvedUrl = resolveLogoUrl(rawLogoUrl, playlistSource)
-        if (resolvedUrl.isEmpty()) {
+        if (resolvedUrl.isEmpty() || failedLogoUrls.contains(resolvedUrl)) {
             iv.visibility = View.GONE
             iv.setImageDrawable(null)
             return
         }
-
         logoMemoryCache.get(resolvedUrl)?.let { cached ->
             iv.setImageBitmap(cached)
             iv.visibility = View.VISIBLE
             return
         }
-
         val diskFile = File(logoDiskDir, sha256(resolvedUrl) + ".png")
         iv.tag = resolvedUrl
 
-        Thread {
+        ioExecutor.execute {
             var bmp: Bitmap? = null
             try {
                 if (diskFile.exists() && diskFile.length() > 0L) {
@@ -1679,9 +1451,7 @@ class MainActivity : AppCompatActivity() {
                         val bytes = stream.readBytes()
                         bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         if (bmp != null) {
-                            FileOutputStream(diskFile).use { fos ->
-                                bmp?.compress(Bitmap.CompressFormat.PNG, 90, fos)
-                            }
+                            FileOutputStream(diskFile).use { fos -> bmp?.compress(Bitmap.CompressFormat.PNG, 85, fos) }
                         }
                     } finally {
                         stream.close()
@@ -1690,7 +1460,6 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {
             }
-
             val finalBmp = bmp
             runOnUiThread {
                 if (iv.tag == resolvedUrl) {
@@ -1699,35 +1468,27 @@ class MainActivity : AppCompatActivity() {
                         iv.setImageBitmap(finalBmp)
                         iv.visibility = View.VISIBLE
                     } else {
+                        failedLogoUrls.add(resolvedUrl)
                         iv.visibility = View.GONE
                     }
                 }
             }
-        }.start()
+        }
     }
 
     private fun resolveLogoUrl(rawLogo: String, playlistSource: String): String {
         val clean = rawLogo.trim()
         if (clean.isEmpty()) return ""
-        if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
-            return clean
-        }
-        if (clean.startsWith("//")) {
-            return "https:$clean"
-        }
-        if (!playlistSource.startsWith("content://", ignoreCase = true) &&
-            !playlistSource.startsWith("file://", ignoreCase = true) &&
-            playlistSource.contains("://")
-        ) {
+        if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) return clean
+        if (clean.startsWith("//")) return "https:$clean"
+        if (!playlistSource.startsWith("content://", true) && !playlistSource.startsWith("file://", true) && playlistSource.contains("://")) {
             return "${playlistSource.substringBeforeLast('/')}/${clean.removePrefix("/")}"
         }
         return clean
     }
 
-    private fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256(input: String): String =
+        MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     private fun loadSavedPlaylistsFromPrefs() {
         savedPlaylists.clear()
@@ -1750,13 +1511,11 @@ class MainActivity : AppCompatActivity() {
     private fun persistSavedPlaylists() {
         val arr = JSONArray()
         for (p in savedPlaylists) {
-            arr.put(
-                JSONObject().apply {
-                    put("name", p.name)
-                    put("source", p.source)
-                    put("isLocal", p.isLocal)
-                }
-            )
+            arr.put(JSONObject().apply {
+                put("name", p.name)
+                put("source", p.source)
+                put("isLocal", p.isLocal)
+            })
         }
         prefs?.edit()?.putString("saved_playlists_json", arr.toString())?.apply()
     }
@@ -1764,11 +1523,7 @@ class MainActivity : AppCompatActivity() {
     private fun upsertSavedPlaylist(name: String, source: String, isLocal: Boolean): SavedPlaylist {
         val entry = SavedPlaylist(name.trim().ifEmpty { derivePlaylistLabel(source) }, source, isLocal)
         val idx = savedPlaylists.indexOfFirst { it.source.equals(source, ignoreCase = true) }
-        if (idx >= 0) {
-            savedPlaylists[idx] = entry
-        } else {
-            savedPlaylists.add(0, entry)
-        }
+        if (idx >= 0) savedPlaylists[idx] = entry else savedPlaylists.add(0, entry)
         persistSavedPlaylists()
         return entry
     }
@@ -1779,14 +1534,10 @@ class MainActivity : AppCompatActivity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle(tr("delete_title"))
             .setMessage(tr("delete_msg", item.name))
-            .setPositiveButton(tr("delete_btn")) { _, _ ->
-                deleteSavedPlaylist(index)
-            }
+            .setPositiveButton(tr("delete_btn")) { _, _ -> deleteSavedPlaylist(index) }
             .setNegativeButton(tr("cancel"), null)
             .create()
-        dialog.setOnShowListener {
-            styleNeonAlertDialog(dialog)
-        }
+        dialog.setOnShowListener { styleNeonAlertDialog(dialog) }
         dialog.show()
     }
 
@@ -1794,29 +1545,18 @@ class MainActivity : AppCompatActivity() {
         if (index !in savedPlaylists.indices) return
         val removed = savedPlaylists.removeAt(index)
         persistSavedPlaylists()
-
         if (activePlaylistSource.equals(removed.source, ignoreCase = true)) {
             activePlaylistSource = ""
             activePlaylistLabel = tr("no_playlist")
-            prefs?.edit()
-                ?.remove("active_playlist_source")
-                ?.remove("last_channel_url")
-                ?.remove("last_channel_number")
-                ?.remove("last_visible_channel_index")
-                ?.apply()
+            prefs?.edit()?.remove("active_playlist_source")?.remove("last_channel_url")?.apply()
             allChannels.clear()
             visibleChannels = emptyList()
             groupsRow?.removeAllViews()
             lvChannels?.adapter = null
             player?.stop()
             currentChannel = null
-            tvPlaylistNameBadge?.visibility = View.GONE
-            tvGroupNameBadge?.text = "▸ ${tr("general")}"
             tvCardChannelName?.text = tr("no_channel")
             tvCardChannelNumber?.text = "-"
-            ivCardChannelLogo?.visibility = View.GONE
-            ivTopMiniLogo?.visibility = View.GONE
-            ivCenterChannelLogo?.visibility = View.GONE
             showBackgroundSplash(NO_PLAYLIST_SPLASH_TIMEOUT_MS)
         }
         renderSavedPlaylists()
@@ -1826,126 +1566,67 @@ class MainActivity : AppCompatActivity() {
     private fun renderSavedPlaylists() {
         val container = rightSavedPlaylistsList ?: return
         container.removeAllViews()
-
         if (savedPlaylists.isEmpty()) {
-            val tv = TextView(this).apply {
+            container.addView(TextView(this).apply {
                 text = tr("no_saved_playlists")
                 setTextColor(Color.parseColor("#CBD5E1"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding(dp(6), dp(8), dp(6), dp(8))
-            }
-            container.addView(tv)
+            })
             return
         }
-
         savedPlaylists.forEachIndexed { index, item ->
             val isActive = item.source.equals(activePlaylistSource, ignoreCase = true)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = if (isActive) {
-                    makeNeonGradientBg(
-                        intArrayOf(
-                            Color.parseColor("#0C4A6E"),
-                            Color.parseColor("#4C1D95")
-                        ),
-                        radiusDp = 10,
-                        strokeHex = COLOR_NEON_CYAN,
-                        strokeWidthDp = 1
-                    )
+                    makeNeonGradientBg(intArrayOf(Color.parseColor("#0C4A6E"), Color.parseColor("#4C1D95")), 10, COLOR_NEON_CYAN)
                 } else {
-                    makeRoundedBg(
-                        fillHex = COLOR_CARD_DARK,
-                        radiusDp = 10,
-                        strokeHex = COLOR_STROKE_SUBTLE
-                    )
+                    makeRoundedBg(COLOR_CARD_DARK, 10, COLOR_STROKE_SUBTLE)
                 }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(6) }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
                 setPadding(dp(8), dp(6), dp(6), dp(6))
             }
-
-            val iconType = when {
-                isActive -> "play_active"
-                item.isLocal -> "folder"
-                else -> "web"
-            }
-
             val btnLoad = TextView(this).apply {
                 text = item.name
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTextColor(Color.WHITE)
                 setTypeface(null, if (isActive) Typeface.BOLD else Typeface.NORMAL)
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                isClickable = true
-                isFocusable = true
                 compoundDrawablePadding = dp(8)
                 setCompoundDrawablesWithIntrinsicBounds(
-                    createNeonVectorIcon(iconType, sizeDp = 17, highlight = isActive),
-                    null,
-                    null,
-                    null
+                    createNeonVectorIcon(if (isActive) "play_active" else if (item.isLocal) "folder" else "web", 17, isActive),
+                    null, null, null
                 )
                 setPadding(dp(4), dp(8), dp(6), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     closeRightMenu()
                     activatePlaylist(item, restoreLastChannel = false)
                 }
             }
-
             val btnDelete = TextView(this).apply {
                 text = tr("delete_btn")
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(Color.WHITE)
                 setTypeface(null, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                compoundDrawablePadding = dp(5)
-                setCompoundDrawablesWithIntrinsicBounds(
-                    createNeonVectorIcon("delete", sizeDp = 13, highlight = true),
-                    null,
-                    null,
-                    null
-                )
-                background = makeNeonGradientBg(
-                    intArrayOf(Color.parseColor("#BE123C"), Color.parseColor("#881337")),
-                    radiusDp = 8,
-                    strokeHex = "#FDA4AF"
-                )
+                background = makeNeonGradientBg(intArrayOf(Color.parseColor("#BE123C"), Color.parseColor("#881337")), 8, "#FDA4AF")
                 setPadding(dp(10), dp(7), dp(10), dp(7))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { leftMargin = dp(8) }
-                setOnClickListener {
-                    confirmDeleteSavedPlaylist(index)
-                }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) }
+                setOnClickListener { confirmDeleteSavedPlaylist(index) }
             }
-
             row.addView(btnLoad)
             row.addView(btnDelete)
             container.addView(row)
         }
     }
 
-    private fun activatePlaylist(
-        entry: SavedPlaylist,
-        restoreLastChannel: Boolean = false
-    ) {
+    private fun activatePlaylist(entry: SavedPlaylist, restoreLastChannel: Boolean = false) {
         activePlaylistSource = entry.source
         activePlaylistLabel = entry.name
         prefs?.edit()?.putString("active_playlist_source", entry.source)?.apply()
-        tvPlaylistNameBadge?.visibility = View.GONE
         showBackgroundSplash(STREAM_SPLASH_FALLBACK_MS)
         renderSavedPlaylists()
         loadM3uFromSource(entry, restoreLastChannel)
@@ -1962,8 +1643,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
-        return uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { "local_playlist.m3u" }
-            ?: "local_playlist.m3u"
+        return uri.lastPathSegment?.substringAfterLast('/')?.ifEmpty { "local_playlist.m3u" } ?: "local_playlist.m3u"
     }
 
     private fun openHttpStreamFollowingRedirects(
@@ -1978,13 +1658,11 @@ class MainActivity : AppCompatActivity() {
 
         while (redirects < 6) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
-                readTimeout = 25000
+                connectTimeout = 12000
+                readTimeout = 20000
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", ua)
-                if (ref.isNotEmpty()) {
-                    setRequestProperty("Referer", ref)
-                }
+                if (ref.isNotEmpty()) setRequestProperty("Referer", ref)
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("Accept-Encoding", "gzip, identity")
             }
@@ -1993,14 +1671,8 @@ class MainActivity : AppCompatActivity() {
             if (code in 300..308 && code != 304) {
                 val loc = conn.getHeaderField("Location")?.trim()
                 conn.disconnect()
-                if (loc.isNullOrEmpty()) {
-                    throw Exception("HTTP $code without Location")
-                }
-                currentUrl = if (loc.contains("://")) {
-                    loc
-                } else {
-                    URL(URL(currentUrl), loc).toString()
-                }
+                if (loc.isNullOrEmpty()) throw Exception("HTTP $code")
+                currentUrl = if (loc.contains("://")) loc else URL(URL(currentUrl), loc).toString()
                 redirects++
                 continue
             }
@@ -2008,25 +1680,23 @@ class MainActivity : AppCompatActivity() {
                 conn.disconnect()
                 throw Exception("HTTP $code")
             }
-            return conn to conn.inputStream
+            val encoding = conn.contentEncoding?.lowercase(Locale.US).orEmpty()
+            val bodyStream = if (encoding.contains("gzip")) GZIPInputStream(conn.inputStream) else conn.inputStream
+            return conn to bodyStream
         }
-        throw Exception("Too many redirects (HTTP 301)")
+        throw Exception("Too many redirects")
     }
 
-    private fun loadM3uFromSource(
-        entry: SavedPlaylist,
-        restoreLastChannel: Boolean
-    ) {
-        Thread {
+    private fun loadM3uFromSource(entry: SavedPlaylist, restoreLastChannel: Boolean) {
+        ioExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
                 val inputStream: InputStream = if (
                     entry.isLocal ||
-                    entry.source.startsWith("content://", ignoreCase = true) ||
-                    entry.source.startsWith("file://", ignoreCase = true)
+                    entry.source.startsWith("content://", true) ||
+                    entry.source.startsWith("file://", true)
                 ) {
-                    contentResolver.openInputStream(Uri.parse(entry.source))
-                        ?: throw Exception("Cannot open local file")
+                    contentResolver.openInputStream(Uri.parse(entry.source)) ?: throw Exception("Cannot open file")
                 } else {
                     val (conn, netStream) = openHttpStreamFollowingRedirects(entry.source)
                     connection = conn
@@ -2041,11 +1711,19 @@ class MainActivity : AppCompatActivity() {
                 var pendingLogo = ""
                 var pendingUserAgent = ""
                 var pendingReferer = ""
+                var checkedHead = false
 
                 BufferedReader(InputStreamReader(inputStream, "UTF-8")).use { reader ->
                     var line = reader.readLine()
                     while (line != null) {
-                        val trimmed = line.trim().removePrefix("\uFEFF")
+                        val trimmed = line.replace("\r", "").trim().removePrefix("\uFEFF")
+                        if (!checkedHead && trimmed.isNotEmpty()) {
+                            checkedHead = true
+                            val lower = trimmed.lowercase(Locale.ROOT)
+                            if (lower.startsWith("<!doctype html") || lower.startsWith("<html")) {
+                                throw Exception("HTML response instead of M3U")
+                            }
+                        }
                         if (trimmed.startsWith("#EXTINF:", ignoreCase = true)) {
                             pendingGroup = extractAttribute(trimmed, "group-title")
                                 ?: extractAttribute(trimmed, "tvg-group")
@@ -2054,38 +1732,33 @@ class MainActivity : AppCompatActivity() {
                             pendingTvgName = extractAttribute(trimmed, "tvg-name").orEmpty()
                             pendingLogo = extractAttribute(trimmed, "tvg-logo").orEmpty()
                             val commaIdx = trimmed.lastIndexOf(',')
-                            pendingName = if (commaIdx != -1 && commaIdx + 1 < trimmed.length) {
-                                trimmed.substring(commaIdx + 1).trim().ifEmpty { null }
-                            } else {
-                                null
-                            }
+                            val afterComma = if (commaIdx != -1 && commaIdx + 1 < trimmed.length) {
+                                trimmed.substring(commaIdx + 1).trim()
+                            } else ""
+                            pendingName = afterComma.ifEmpty { pendingTvgName }.ifEmpty { null }
                         } else if (trimmed.startsWith("#EXTGRP:", ignoreCase = true)) {
                             val grp = trimmed.substringAfter(':').trim()
-                            if (grp.isNotEmpty()) {
-                                pendingGroup = grp
-                            }
+                            if (grp.isNotEmpty()) pendingGroup = grp
                         } else if (trimmed.startsWith("#EXTVLCOPT:", ignoreCase = true)) {
                             val opt = trimmed.substringAfter(':').trim()
-                            if (opt.startsWith("http-user-agent=", ignoreCase = true)) {
-                                pendingUserAgent = opt.substringAfter('=').trim()
-                            } else if (opt.startsWith("http-referrer=", ignoreCase = true) ||
-                                opt.startsWith("http-referer=", ignoreCase = true)
-                            ) {
+                            if (opt.startsWith("http-user-agent=", true)) pendingUserAgent = opt.substringAfter('=').trim()
+                            else if (opt.startsWith("http-referrer=", true) || opt.startsWith("http-referer=", true)) {
                                 pendingReferer = opt.substringAfter('=').trim()
                             }
                         } else if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                            val streamUrl = if (trimmed.contains("://")) {
-                                trimmed
-                            } else if (!entry.isLocal && entry.source.contains("://")) {
-                                "${entry.source.substringBeforeLast('/')}/${trimmed.removePrefix("/")}"
-                            } else {
-                                trimmed
-                            }
+                            val cleanUrl = trimmed.replace(" ", "%20")
+                            val streamUrl = if (cleanUrl.contains("://")) cleanUrl
+                            else if (!entry.isLocal && entry.source.contains("://")) "${entry.source.substringBeforeLast('/')}/${cleanUrl.removePrefix("/")}"
+                            else cleanUrl
+
+                            val fallbackName = streamUrl.substringBefore('?').trimEnd('/')
+                                .substringAfterLast('/').substringBeforeLast('.')
+                                .ifBlank { "Channel ${parsed.size + 1}" }
                             val num = parsed.size + 1
                             parsed.add(
                                 TvChannel(
                                     number = num,
-                                    name = pendingName ?: "Channel $num",
+                                    name = pendingName ?: fallbackName,
                                     group = pendingGroup.ifBlank { "GENERAL" },
                                     url = streamUrl,
                                     tvgId = pendingTvgId,
@@ -2108,85 +1781,61 @@ class MainActivity : AppCompatActivity() {
                 }
                 connection?.disconnect()
 
-                if (parsed.isEmpty() && !entry.isLocal) {
-                    parsed.add(TvChannel(1, entry.name, "GENERAL", entry.source))
-                }
-
                 runOnUiThread {
                     if (parsed.isEmpty()) {
                         showBackgroundSplash(NO_PLAYLIST_SPLASH_TIMEOUT_MS)
+                        bufferingOverlay?.visibility = View.GONE
                         Toast.makeText(this, tr("no_channels_found"), Toast.LENGTH_SHORT).show()
                         return@runOnUiThread
                     }
-
                     allChannels.clear()
                     allChannels.addAll(parsed)
-
                     selectedGroup = "ALL"
                     rebuildGroupButtons()
                     filterChannels("ALL", "", scrollToCurrent = false)
 
                     val targetIndex = if (restoreLastChannel) {
                         val savedUrl = prefs?.getString("last_channel_url", "").orEmpty()
-                        val savedNum = prefs?.getInt("last_channel_number", -1) ?: -1
                         val idxByUrl = if (savedUrl.isNotEmpty()) parsed.indexOfFirst { it.url == savedUrl } else -1
-                        when {
-                            idxByUrl >= 0 -> idxByUrl
-                            savedNum in 1..parsed.size -> savedNum - 1
-                            else -> 0
-                        }
-                    } else {
-                        0
-                    }
+                        if (idxByUrl >= 0) idxByUrl else 0
+                    } else 0
 
                     currentChannelIndex = targetIndex.coerceIn(0, parsed.size - 1)
-                    prefs?.edit()?.putInt("last_visible_channel_index", currentChannelIndex)?.apply()
                     playChannel(parsed[currentChannelIndex])
                 }
             } catch (ex: Exception) {
                 connection?.disconnect()
                 runOnUiThread {
                     showBackgroundSplash(NO_PLAYLIST_SPLASH_TIMEOUT_MS)
+                    bufferingOverlay?.visibility = View.GONE
                     Toast.makeText(this, tr("playlist_error", ex.message ?: "error"), Toast.LENGTH_LONG).show()
                 }
             }
-        }.start()
+        }
     }
 
-    private fun prepareChannelWithHeaders(
-        channel: TvChannel,
-        userAgentOverride: String? = null,
-        refererOverride: String? = null
-    ) {
-        val ua = userAgentOverride?.trim().orEmpty()
-            .ifEmpty { channel.userAgent.trim() }
-            .ifEmpty { customUserAgent.trim() }
-            .ifEmpty { DEFAULT_USER_AGENT }
-        val ref = refererOverride?.trim().orEmpty()
-            .ifEmpty { channel.referer.trim() }
-            .ifEmpty { customReferer.trim() }
+    private fun prepareChannelWithHeaders(channel: TvChannel) {
+        val ua = channel.userAgent.trim().ifEmpty { customUserAgent.trim() }.ifEmpty { DEFAULT_USER_AGENT }
+        val ref = channel.referer.trim().ifEmpty { customReferer.trim() }
+        val headers = mutableMapOf("User-Agent" to ua, "Accept" to "*/*")
+        if (ref.isNotEmpty()) headers["Referer"] = ref
 
-        val headers = mutableMapOf(
-            "User-Agent" to ua,
-            "Accept" to "*/*"
-        )
-        if (ref.isNotEmpty()) {
-            headers["Referer"] = ref
-        }
-
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
             .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10000)
+            .setReadTimeoutMs(15000)
             .setDefaultRequestProperties(headers)
 
         val mediaSource = DefaultMediaSourceFactory(this)
-            .setDataSourceFactory(httpDataSourceFactory)
+            .setDataSourceFactory(httpFactory)
             .createMediaSource(MediaItem.fromUri(channel.url))
 
-        val exo = player ?: return
-        exo.setMediaSource(mediaSource)
-        exo.prepare()
-        exo.playWhenReady = true
+        player?.apply {
+            setMediaSource(mediaSource)
+            prepare()
+            playWhenReady = true
+        }
     }
 
     private fun initPlayer() {
@@ -2207,65 +1856,39 @@ class MainActivity : AppCompatActivity() {
 
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                runOnUiThread {
-                    when (playbackState) {
-                        Player.STATE_BUFFERING -> bufferingOverlay?.visibility = View.VISIBLE
-                        Player.STATE_READY -> {
-                            bufferingOverlay?.visibility = View.GONE
-                            applyVideoFormat(formatModeIndex, showToast = false)
-                            updateTechnicalStreamStats()
-                            if (exo.playWhenReady) {
-                                dismissFullSplash(forceImmediate = false)
-                            }
-                        }
-                        Player.STATE_ENDED, Player.STATE_IDLE -> bufferingOverlay?.visibility = View.GONE
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> bufferingOverlay?.visibility = View.VISIBLE
+                    Player.STATE_READY -> {
+                        bufferingOverlay?.visibility = View.GONE
+                        updateTechnicalStreamStats()
+                        if (exo.playWhenReady) dismissFullSplash(forceImmediate = false)
                     }
-                }
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                runOnUiThread {
-                    if (isPlaying) {
-                        dismissFullSplash(forceImmediate = false)
-                    }
+                    Player.STATE_ENDED, Player.STATE_IDLE -> bufferingOverlay?.visibility = View.GONE
                 }
             }
 
             override fun onRenderedFirstFrame() {
-                runOnUiThread {
-                    dismissFullSplash(forceImmediate = false)
-                }
+                dismissFullSplash(forceImmediate = false)
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                runOnUiThread {
-                    applyVideoFormat(formatModeIndex, showToast = false)
-                    updateTechnicalStreamStats()
-                }
+                applyVideoFormat(formatModeIndex, showToast = false)
+                updateTechnicalStreamStats()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                runOnUiThread {
-                    audioTrackIndex = 0
-                    applyVideoFormat(formatModeIndex, showToast = false)
-                    updateTechnicalStreamStats()
-                }
+                audioTrackIndex = 0
+                updateTechnicalStreamStats()
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                runOnUiThread {
-                    bufferingOverlay?.visibility = View.GONE
-                    showBackgroundSplash(NO_PLAYLIST_SPLASH_TIMEOUT_MS)
-                    val httpCode = generateSequence(error as Throwable?) { it.cause }
-                        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
-                        .firstOrNull()?.responseCode
-                    val detail = if (httpCode != null) {
-                        "${error.errorCodeName} (HTTP $httpCode)"
-                    } else {
-                        error.errorCodeName
-                    }
-                    showCenterHud(tr("stream_error", detail))
-                }
+                bufferingOverlay?.visibility = View.GONE
+                showBackgroundSplash(NO_PLAYLIST_SPLASH_TIMEOUT_MS)
+                val httpCode = generateSequence(error as Throwable?) { it.cause }
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()?.responseCode
+                val detail = if (httpCode != null) "${error.errorCodeName} (HTTP $httpCode)" else error.errorCodeName
+                showCenterHud(tr("stream_error", detail))
             }
         })
 
@@ -2278,32 +1901,15 @@ class MainActivity : AppCompatActivity() {
         val exo = player ?: return
         val videoFmt = exo.videoFormat
         val audioFmt = exo.audioFormat
-
-        val vDesc = videoFmt?.codecs?.takeIf { it.isNotBlank() }
-            ?: videoFmt?.sampleMimeType?.substringAfter('/')
-            ?: "none"
-
-        val aCodec = audioFmt?.codecs?.takeIf { it.isNotBlank() }
-            ?: audioFmt?.sampleMimeType?.substringAfter('/')
-        val aMime = audioFmt?.sampleMimeType?.takeIf { it.isNotBlank() }
-        val aDesc = when {
-            audioFmt == null -> "no-audio"
-            aCodec != null && aMime != null && !aMime.endsWith(aCodec, ignoreCase = true) -> "$aCodec ($aMime)"
-            aCodec != null -> aCodec
-            else -> "auto"
-        }
-
+        val vDesc = videoFmt?.codecs?.takeIf { it.isNotBlank() } ?: videoFmt?.sampleMimeType?.substringAfter('/') ?: "none"
+        val aDesc = audioFmt?.codecs?.takeIf { it.isNotBlank() } ?: audioFmt?.sampleMimeType?.substringAfter('/') ?: "no-audio"
         tvCodecInfo?.text = "codecs: v=$vDesc | a=$aDesc"
 
         val w = videoFmt?.width ?: 0
         val h = videoFmt?.height ?: 0
         val bitrate = videoFmt?.bitrate ?: Format.NO_VALUE
         val resPart = if (w > 0 && h > 0) "${w}x${h}" else "auto"
-        val bwPart = if (bitrate > 0) {
-            String.format(Locale.US, "%.2f Mbit/s", bitrate / 1_000_000.0)
-        } else {
-            "auto"
-        }
+        val bwPart = if (bitrate > 0) String.format(Locale.US, "%.2f Mbit/s", bitrate / 1_000_000.0) else "auto"
         tvResolutionInfo?.text = "resolution: $resPart, bandwidth: $bwPart"
     }
 
@@ -2313,23 +1919,14 @@ class MainActivity : AppCompatActivity() {
         rightMenuButtons.forEachIndexed { idx, btn ->
             if (idx == activeMenuIndex) {
                 btn.background = makeNeonGradientBg(
-                    intArrayOf(
-                        Color.parseColor("#0284C7"),
-                        Color.parseColor("#7E22CE"),
-                        Color.parseColor("#C026D3")
-                    ),
-                    radiusDp = 10,
-                    strokeHex = COLOR_NEON_CYAN,
-                    strokeWidthDp = 1
+                    intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#7E22CE"), Color.parseColor("#C026D3")),
+                    10, COLOR_NEON_CYAN
                 )
                 btn.setTextColor(Color.WHITE)
                 btn.setTypeface(null, Typeface.BOLD)
             } else {
                 btn.setBackgroundColor(Color.TRANSPARENT)
-                btn.setTextColor(
-                    if (btn == menuItemDeviceId || btn == menuItemNetwork) Color.parseColor(COLOR_NEON_CYAN)
-                    else Color.parseColor(COLOR_TEXT_PRIMARY)
-                )
+                btn.setTextColor(if (btn == menuItemNetwork) Color.parseColor(COLOR_NEON_CYAN) else Color.parseColor(COLOR_TEXT_PRIMARY))
                 btn.setTypeface(null, Typeface.NORMAL)
             }
         }
@@ -2342,8 +1939,7 @@ class MainActivity : AppCompatActivity() {
         leftChannelsDrawer?.visibility = View.GONE
         playbackTransportBar?.visibility = View.GONE
         updateFavoriteMenuLabel()
-        updateLanguageMenuLabel()
-        menuItemDeviceId?.text = "ID: ${getDeviceUniqueId()}"
+        menuItemLanguage?.text = tr("lang_menu", currentLanguageDisplayName())
         menuItemNetwork?.text = tr("menu_network")
         updateTechnicalStreamStats()
         renderSavedPlaylists()
@@ -2372,12 +1968,11 @@ class MainActivity : AppCompatActivity() {
         syncClockVisibility()
     }
 
-    private fun isAnyDrawerOrMenuOpen(): Boolean {
-        return rightMenuScroll?.visibility == View.VISIBLE ||
+    private fun isAnyDrawerOrMenuOpen(): Boolean =
+        rightMenuScroll?.visibility == View.VISIBLE ||
             rightOptionsMenu?.visibility == View.VISIBLE ||
             leftChannelsDrawer?.visibility == View.VISIBLE ||
             playbackTransportBar?.visibility == View.VISIBLE
-    }
 
     private fun showMainHudTemporarily(durationMs: Long) {
         hideSystemBars()
@@ -2390,69 +1985,31 @@ class MainActivity : AppCompatActivity() {
         uiHandler.postDelayed(hideMainHudRunnable, durationMs)
     }
 
-    private fun computeAutoAspectRatio(videoSize: VideoSize): Pair<Float, String> {
-        val w = videoSize.width
-        val h = videoSize.height
-        if (w <= 0 || h <= 0) {
-            return 0f to "Auto"
-        }
-        val par = if (videoSize.pixelWidthHeightRatio > 0f) videoSize.pixelWidthHeightRatio else 1f
-        val displayRatio = (w.toFloat() * par) / h.toFloat()
-
-        val label = when {
-            abs(displayRatio - (16f / 9f)) < 0.08f -> "16:9 (${w}x${h})"
-            abs(displayRatio - (4f / 3f)) < 0.08f -> "4:3 (${w}x${h})"
-            abs(displayRatio - (21f / 9f)) < 0.12f -> "21:9 (${w}x${h})"
-            else -> String.format(Locale.US, "%.2f:1 (%dx%d)", displayRatio, w, h)
-        }
-        return displayRatio to label
-    }
-
     private fun applyVideoFormat(mode: Int, showToast: Boolean) {
         val pv = playerView ?: return
-        val normalizedMode = mode.coerceIn(0, 2)
-        formatModeIndex = normalizedMode
+        val normalized = mode.coerceIn(0, 2)
+        formatModeIndex = normalized
 
         pv.scaleX = 1f
         pv.scaleY = 1f
         pv.translationX = 0f
         pv.translationY = 0f
-        pv.videoSurfaceView?.apply {
-            scaleX = 1f
-            scaleY = 1f
-            translationX = 0f
-            translationY = 0f
-        }
 
-        val currentVideoSize = player?.videoSize ?: VideoSize.UNKNOWN
-        val (videoRatio, detectedLabel) = computeAutoAspectRatio(currentVideoSize)
-        autoDetectedRatioLabel = detectedLabel
-
-        val viewW = pv.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val viewH = pv.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-        val screenRatio = viewW.toFloat() / viewH.coerceAtLeast(1).toFloat()
-
-        val label = when (normalizedMode) {
+        val label = when (normalized) {
             1 -> {
                 pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                "${tr("video_zoom")} • $detectedLabel"
+                tr("video_zoom")
             }
             2 -> {
-                pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-                "${tr("video_stretch")} • $detectedLabel"
+                // Proportional fill (no stretching/squeezing)
+                pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                tr("video_fill")
             }
             else -> {
-                if (videoRatio > 0f && videoRatio < 1.45f && screenRatio > 1.6f) {
-                    pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                } else {
-                    pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                }
-                "${tr("video_fit")} • $detectedLabel"
+                pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                tr("video_fit")
             }
         }
-
-        pv.videoSurfaceView?.requestLayout()
-        pv.requestLayout()
         if (showToast) showCenterHud(label)
     }
 
@@ -2537,10 +2094,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(tr("cancel"), null)
             .create()
-
-        dialog.setOnShowListener {
-            styleNeonAlertDialog(dialog, listOf(etName, etGroup, etUrl))
-        }
+        dialog.setOnShowListener { styleNeonAlertDialog(dialog, listOf(etName, etGroup, etUrl)) }
         dialog.show()
     }
 
@@ -2554,11 +2108,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun playChannel(channel: TvChannel) {
         currentChannel = channel
-
         val visIdx = visibleChannels.indexOfFirst { it.url == channel.url || it.number == channel.number }
-        if (visIdx >= 0) {
-            currentChannelIndex = visIdx
-        }
+        if (visIdx >= 0) currentChannelIndex = visIdx
 
         prefs?.edit()
             ?.putString("last_channel_url", channel.url)
@@ -2568,7 +2119,6 @@ class MainActivity : AppCompatActivity() {
 
         tvTopMiniChannel?.text = channel.name.uppercase(Locale.getDefault())
         tvCenterChannelTitle?.text = channel.name
-        tvPlaylistNameBadge?.visibility = View.GONE
         tvGroupNameBadge?.text = "▸ ${channel.group.uppercase(Locale.getDefault())}"
         tvCardChannelName?.text = channel.name
         tvCardChannelNumber?.text = channel.number.toString()
@@ -2579,30 +2129,23 @@ class MainActivity : AppCompatActivity() {
 
         updateFavoriteMenuLabel()
         applyMenuIcons(activeMenuIndex)
-
-        formatModeIndex = prefs?.getInt("format_mode", formatModeIndex) ?: formatModeIndex
         applyVideoFormat(formatModeIndex, showToast = false)
 
-        if (player?.playbackState != Player.STATE_READY) {
-            showBackgroundSplash(STREAM_SPLASH_FALLBACK_MS)
-        }
+        if (player?.playbackState != Player.STATE_READY) showBackgroundSplash(STREAM_SPLASH_FALLBACK_MS)
         bufferingOverlay?.visibility = View.VISIBLE
         showMainHudTemporarily(4500L)
-
         prepareChannelWithHeaders(channel)
     }
 
     private fun switchChannelByOffset(offset: Int) {
         if (visibleChannels.isEmpty()) return
         currentChannelIndex = (currentChannelIndex + offset + visibleChannels.size) % visibleChannels.size
-        prefs?.edit()?.putInt("last_visible_channel_index", currentChannelIndex)?.apply()
         playChannel(visibleChannels[currentChannelIndex])
     }
 
     private fun rebuildGroupButtons() {
         val row = groupsRow ?: return
         row.visibility = View.VISIBLE
-        (row.parent as? View)?.visibility = View.VISIBLE
         row.removeAllViews()
         row.setPadding(dp(4), dp(4), dp(4), dp(4))
 
@@ -2626,48 +2169,25 @@ class MainActivity : AppCompatActivity() {
                 "FAV" -> tr("favorites_group", count)
                 else -> "$grp ($count)"
             }
-
-            val chip = TextView(this).apply {
+            row.addView(TextView(this).apply {
                 text = label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(Color.WHITE)
                 setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                isClickable = true
-                isFocusable = true
-                background = if (isSelected) {
-                    makeNeonGradientBg(
-                        intArrayOf(
-                            Color.parseColor("#0284C7"),
-                            Color.parseColor("#9333EA")
-                        ),
-                        radiusDp = 16,
-                        strokeHex = COLOR_NEON_CYAN
-                    )
-                } else {
-                    makeRoundedBg(
-                        COLOR_CARD_DARK,
-                        radiusDp = 16,
-                        strokeHex = COLOR_STROKE_SUBTLE
-                    )
-                }
+                background = if (isSelected) makeNeonGradientBg(intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#9333EA")), 16, COLOR_NEON_CYAN)
+                else makeRoundedBg(COLOR_CARD_DARK, 16, COLOR_STROKE_SUBTLE)
                 setPadding(dp(14), dp(8), dp(14), dp(8))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     rightMargin = dp(8)
-                    topMargin = dp(2)
-                    bottomMargin = dp(2)
                 }
                 setOnClickListener {
                     selectedGroup = grp
                     rebuildGroupButtons()
                     filterChannels(grp, etSearchChannel?.text?.toString().orEmpty(), scrollToCurrent = true)
                 }
-            }
-            row.addView(chip)
+            })
         }
     }
 
@@ -2678,11 +2198,7 @@ class MainActivity : AppCompatActivity() {
             else -> allChannels.filter { it.group.ifBlank { "GENERAL" } == group }
         }
         val q = query.trim()
-        visibleChannels = if (q.isEmpty()) {
-            byGroup
-        } else {
-            byGroup.filter { it.name.contains(q, ignoreCase = true) || it.number.toString() == q }
-        }
+        visibleChannels = if (q.isEmpty()) byGroup else byGroup.filter { it.name.contains(q, true) || it.number.toString() == q }
 
         lvChannels?.adapter = object : ArrayAdapter<TvChannel>(this, 0, visibleChannels) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -2694,98 +2210,50 @@ class MainActivity : AppCompatActivity() {
                     setPadding(dp(8), dp(7), dp(8), dp(7))
                 }
                 row.removeAllViews()
-                row.background = if (isCurrent) {
-                    makeNeonGradientBg(
-                        intArrayOf(Color.parseColor("#164E63"), Color.parseColor("#3B0764")),
-                        radiusDp = 8,
-                        strokeHex = COLOR_NEON_CYAN
-                    )
-                } else {
-                    null
-                }
+                row.background = if (isCurrent) makeNeonGradientBg(intArrayOf(Color.parseColor("#164E63"), Color.parseColor("#3B0764")), 8, COLOR_NEON_CYAN) else null
 
-                val tvNum = TextView(this@MainActivity).apply {
+                row.addView(TextView(this@MainActivity).apply {
                     text = ch.number.toString()
                     setTextColor(if (isCurrent) Color.parseColor(COLOR_NEON_CYAN) else Color.parseColor(COLOR_TEXT_MUTED))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
                     layoutParams = LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.WRAP_CONTENT)
-                }
-
-                val textCol = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
+                })
 
                 val titleRow = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
-
-                val tvTitle = TextView(this@MainActivity).apply {
+                titleRow.addView(TextView(this@MainActivity).apply {
                     text = ch.name
                     setTextColor(Color.WHITE)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    if (favorites.contains(ch.url)) {
-                        compoundDrawablePadding = dp(6)
-                        setCompoundDrawablesWithIntrinsicBounds(
-                            null,
-                            null,
-                            createNeonVectorIcon("star_filled", sizeDp = 14, highlight = false),
-                            null
-                        )
-                    }
-                    layoutParams = LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f
-                    )
-                }
-                titleRow.addView(tvTitle)
-
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
                 val ivLogo = ImageView(this@MainActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(26)).apply {
-                        leftMargin = dp(8)
-                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(26)).apply { leftMargin = dp(8) }
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     visibility = View.GONE
                 }
-                loadChannelLogoInto(ivLogo, ch.logoUrl, activePlaylistSource)
+                if (ch.logoUrl.isNotBlank()) loadChannelLogoInto(ivLogo, ch.logoUrl, activePlaylistSource)
                 titleRow.addView(ivLogo)
-                textCol.addView(titleRow)
-
-                row.addView(tvNum)
-                row.addView(textCol)
+                row.addView(titleRow)
                 return row
             }
         }
-
-        if (scrollToCurrent) {
-            scrollChannelsListToCurrentPosition()
-        }
+        if (scrollToCurrent) scrollChannelsListToCurrentPosition()
     }
 
-    private fun derivePlaylistLabel(source: String): String {
-        if (source.startsWith("content://", ignoreCase = true)) {
-            return resolveUriDisplayName(Uri.parse(source))
-        }
-        return source.substringBefore('?').substringAfterLast('/').trim().ifEmpty { "playlist.m3u" }
-    }
+    private fun derivePlaylistLabel(source: String): String =
+        if (source.startsWith("content://", true)) resolveUriDisplayName(Uri.parse(source))
+        else source.substringBefore('?').substringAfterLast('/').trim().ifEmpty { "playlist.m3u" }
 
     private fun extractAttribute(line: String, attr: String): String? {
-        val quoted = Regex("""$attr\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
-            .find(line)?.groupValues?.getOrNull(1)?.trim()
+        val quoted = Regex("""$attr\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(line)?.groupValues?.getOrNull(1)?.trim()
         if (!quoted.isNullOrEmpty()) return quoted
-        val unquoted = Regex("""$attr\s*=\s*([^\s,]+)""", RegexOption.IGNORE_CASE)
-            .find(line)?.groupValues?.getOrNull(1)?.trim()
-        return unquoted?.takeIf { it.isNotEmpty() }
+        return Regex("""$attr\s*=\s*([^\s,]+)""", RegexOption.IGNORE_CASE).find(line)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     private fun normalizeUrl(raw: String): String {
@@ -2796,16 +2264,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentScreenBrightness(): Float {
         val b = window.attributes.screenBrightness
-        return if (b in 0.01f..1.0f) {
-            b
-        } else {
-            val sysVal = try {
-                Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
-            } catch (_: Exception) {
-                180
-            }
-            (sysVal / 255f).coerceIn(0.05f, 1.0f)
-        }
+        return if (b in 0.01f..1.0f) b else 0.7f
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -2820,7 +2279,6 @@ class MainActivity : AppCompatActivity() {
             }
             return super.dispatchTouchEvent(ev)
         }
-
         if (leftChannelsDrawer?.visibility == View.VISIBLE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.x > leftChannelsDrawer!!.width.toFloat()) {
                 leftChannelsDrawer?.visibility = View.GONE
@@ -2830,7 +2288,6 @@ class MainActivity : AppCompatActivity() {
             }
             return super.dispatchTouchEvent(ev)
         }
-
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gestureStartX = ev.x
@@ -2844,7 +2301,6 @@ class MainActivity : AppCompatActivity() {
                 val dx = ev.x - gestureStartX
                 val dy = gestureStartY - ev.y
                 if (abs(dx) > 20f || abs(dy) > 20f) movedDuringGesture = true
-
                 if (gestureMode == null && gestureStartX <= 72f && dx > 50f && abs(dx) > abs(dy) * 1.2f) {
                     gestureMode = "left_drawer"
                     openChannelsDrawer()
@@ -2859,18 +2315,13 @@ class MainActivity : AppCompatActivity() {
                     gestureMode = if (gestureStartX < width * 0.5f) "brightness" else "volume"
                 }
                 if (gestureMode == "brightness") {
-                    val delta = dy / (height * 0.6f)
-                    val nextBrightness = (startBrightness + delta).coerceIn(0.05f, 1.0f)
-                    val attrs = window.attributes
-                    attrs.screenBrightness = nextBrightness
-                    window.attributes = attrs
-                    prefs?.edit()?.putFloat("screen_brightness", nextBrightness)?.apply()
-                    showCenterHud(tr("brightness_hud", (nextBrightness * 100f).toInt()))
+                    val next = (startBrightness + dy / (height * 0.6f)).coerceIn(0.05f, 1.0f)
+                    window.attributes = window.attributes.apply { screenBrightness = next }
+                    showCenterHud(tr("brightness_hud", (next * 100f).toInt()))
                     return true
                 }
                 if (gestureMode == "volume") {
-                    val steps = ((dy / (height * 0.5f)) * maxVolume).toInt()
-                    val vol = (startVolume + steps).coerceIn(0, maxVolume)
+                    val vol = (startVolume + ((dy / (height * 0.5f)) * maxVolume).toInt()).coerceIn(0, maxVolume)
                     audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, vol, 0)
                     showCenterHud(tr("volume_hud", (vol * 100) / maxVolume))
                     return true
@@ -2878,11 +2329,7 @@ class MainActivity : AppCompatActivity() {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (gestureMode == null && !movedDuringGesture) {
-                    if (mainHudOverlay?.visibility == View.VISIBLE) {
-                        openRightMenu()
-                    } else {
-                        showMainHudTemporarily(4500L)
-                    }
+                    if (mainHudOverlay?.visibility == View.VISIBLE) openRightMenu() else showMainHudTemporarily(4500L)
                 }
                 gestureMode = null
             }
@@ -2893,52 +2340,22 @@ class MainActivity : AppCompatActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (leftChannelsDrawer?.visibility == View.VISIBLE && keyCode == KeyEvent.KEYCODE_BACK) {
             leftChannelsDrawer?.visibility = View.GONE
-            syncClockVisibility()
             showMainHudTemporarily(3500L)
             return true
         }
         if (rightMenuScroll?.visibility == View.VISIBLE) {
             when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (rightMenuButtons.isNotEmpty()) {
-                        highlightMenuIndex((activeMenuIndex + 1) % rightMenuButtons.size)
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (rightMenuButtons.isNotEmpty()) {
-                        highlightMenuIndex((activeMenuIndex - 1 + rightMenuButtons.size) % rightMenuButtons.size)
-                    }
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                    rightMenuButtons.getOrNull(activeMenuIndex)?.performClick()
-                    return true
-                }
-                KeyEvent.KEYCODE_BACK -> {
-                    closeRightMenu()
-                    showMainHudTemporarily(3500L)
-                    return true
-                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { highlightMenuIndex((activeMenuIndex + 1) % rightMenuButtons.size); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> { highlightMenuIndex((activeMenuIndex - 1 + rightMenuButtons.size) % rightMenuButtons.size); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { rightMenuButtons.getOrNull(activeMenuIndex)?.performClick(); return true }
+                KeyEvent.KEYCODE_BACK -> { closeRightMenu(); showMainHudTemporarily(3500L); return true }
             }
         } else {
             when (keyCode) {
-                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    openRightMenu()
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    openChannelsDrawer()
-                    return true
-                }
-                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_DPAD_UP -> {
-                    switchChannelByOffset(-1)
-                    return true
-                }
-                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    switchChannelByOffset(1)
-                    return true
-                }
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_RIGHT -> { openRightMenu(); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { openChannelsDrawer(); return true }
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_DPAD_UP -> { switchChannelByOffset(-1); return true }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_DPAD_DOWN -> { switchChannelByOffset(1); return true }
             }
         }
         return super.onKeyDown(keyCode, event)
@@ -2960,12 +2377,9 @@ class MainActivity : AppCompatActivity() {
         } else {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
                 )
         }
     }
@@ -2978,6 +2392,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         uiHandler.removeCallbacksAndMessages(null)
+        ioExecutor.shutdownNow()
         splashFullOverlay?.animate()?.cancel()
         player?.release()
         player = null
