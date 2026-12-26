@@ -59,7 +59,7 @@
       font-size: 13px;
       color: #cbd5e1;
     }
-    input[type="text"], input[type="password"] {
+    input[type="text"] {
       width: 100%;
       padding: 10px 12px;
       border-radius: 8px;
@@ -126,6 +126,12 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
+    }
+    .list-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
     }
     .list-count {
       font-size: 12px;
@@ -235,10 +241,7 @@
     </div>
 
     <label id="tUidLabel" for="uid">ID Unic dispozitiv (nu se modifică și nu se șterge)</label>
-    <input id="uid" type="text" placeholder="ex: 02:77:A1:96:BF:B8" />
-
-    <label id="tTokenLabel" for="token">GitHub Token (necesar fără proxy pentru salvare/ștergere)</label>
-    <input id="token" type="password" placeholder="github_pat_..." />
+    <input id="uid" type="text" placeholder="ex: 0277A196BFB8" />
 
     <div class="actions">
       <button id="btnRead" type="button" class="sec">Citește playlist</button>
@@ -259,7 +262,10 @@
 
     <div class="list-header">
       <span id="listCount" class="list-count">0</span>
-      <button id="btnClearList" type="button" class="sec">Clear list</button>
+      <div class="list-actions">
+        <button id="btnCopyUrl" type="button" class="sec">Copiază URL .m3u</button>
+        <button id="btnClearList" type="button" class="sec">Golește lista</button>
+      </div>
     </div>
 
     <div id="list" class="list"></div>
@@ -269,15 +275,13 @@
   <script>
     const OWNER = "bratui495-pixel";
     const REPO = "TVonlineYuli";
-    const BRANCH = "main";
-    const PROXY_URL = "";
+    const PROXY_URL = "https://tv-sync.<subdomeniul-tau>.workers.dev";
 
     const I18N = {
       ro: {
         title: "Control Playlist pe ID Unic",
         sub: "Citește, încarcă din fișier local sau URL și salvează pe ID-ul unic.",
         uidLabel: "ID Unic dispozitiv (nu se modifică și nu se șterge)",
-        tokenLabel: "GitHub Token (necesar fără proxy pentru salvare/ștergere)",
         read: "Citește playlist",
         save: "Salvează playlist",
         del: "Șterge playlist",
@@ -285,15 +289,18 @@
         addUrl: "+ Adaugă din URL",
         pickFile: "Încarcă fișier local (.m3u / .m3u8)",
         noFile: "Niciun fișier selectat",
+        copyUrl: "Copiază URL .m3u",
+        copiedUrl: (url) => `Copiat: ${url}`,
         clearList: "Golește lista",
         count: (n) => `${n} intrări în listă`,
         remove: "Scoate",
         empty: "Nu există intrări încărcate. Încarcă un fișier local sau adaugă un URL.",
         cleared: "Lista din ecran a fost golită. Poți încărca un alt playlist.",
         ready: "Introdu ID-ul unic și apasă Citește playlist.",
+        idFromQr: (id) => `ID detectat din QR: ${id}. Apasă Citește playlist.`,
         needId: "Introdu mai întâi ID-ul unic al dispozitivului.",
         needUrl: "Introdu un URL valid (.m3u / .m3u8 sau stream).",
-        needAuth: "Fără proxy ai nevoie de GitHub Token pentru această acțiune.",
+        needProxy: "Configurează PROXY_URL pentru a salva sau șterge fără token.",
         confirmDel: (id) => `Ștergi playlistul pentru ID ${id}? ID-ul dispozitivului nu se șterge.`,
         notFound: (id, code) => `Nu s-a găsit playlist pentru ${id} (${code}).`,
         loaded: (n, id) => `Încărcat ${n} intrări pentru ID ${id}.`,
@@ -308,7 +315,6 @@
         title: "Playlist Control by Unique ID",
         sub: "Read, load from local file or URL, and save by unique ID.",
         uidLabel: "Device Unique ID (never modified or deleted)",
-        tokenLabel: "GitHub Token (required without proxy for save/delete)",
         read: "Read playlist",
         save: "Save playlist",
         del: "Delete playlist",
@@ -316,15 +322,18 @@
         addUrl: "+ Add from URL",
         pickFile: "Load local file (.m3u / .m3u8)",
         noFile: "No file selected",
+        copyUrl: "Copy .m3u URL",
+        copiedUrl: (url) => `Copied: ${url}`,
         clearList: "Clear list",
         count: (n) => `${n} entries in list`,
         remove: "Remove",
         empty: "No entries loaded. Load a local file or add a URL.",
         cleared: "Screen list cleared. You can load another playlist.",
         ready: "Enter the unique ID and press Read playlist.",
+        idFromQr: (id) => `ID loaded from QR: ${id}. Press Read playlist.`,
         needId: "Enter the device unique ID first.",
         needUrl: "Enter a valid URL (.m3u / .m3u8 or stream).",
-        needAuth: "Without a proxy, a GitHub Token is required for this action.",
+        needProxy: "Set PROXY_URL to save or delete without a token.",
         confirmDel: (id) => `Delete playlist for ID ${id}? The device ID is not deleted.`,
         notFound: (id, code) => `No playlist found for ${id} (${code}).`,
         loaded: (n, id) => `Loaded ${n} entries for ID ${id}.`,
@@ -339,7 +348,6 @@
         title: "Управление плейлистом по ID",
         sub: "Читайте, загружайте из файла или URL и сохраняйте по уникальному ID.",
         uidLabel: "Уникальный ID устройства (не изменяется и не удаляется)",
-        tokenLabel: "GitHub Token (нужен без прокси для сохранения/удаления)",
         read: "Прочитать плейлист",
         save: "Сохранить плейлист",
         del: "Удалить плейлист",
@@ -347,15 +355,18 @@
         addUrl: "+ Добавить по URL",
         pickFile: "Загрузить локальный файл (.m3u / .m3u8)",
         noFile: "Файл не выбран",
+        copyUrl: "Копировать URL .m3u",
+        copiedUrl: (url) => `Скопировано: ${url}`,
         clearList: "Очистить список",
         count: (n) => `Записей в списке: ${n}`,
         remove: "Удалить",
         empty: "Нет загруженных записей. Загрузите файл или добавьте URL.",
         cleared: "Список на экране очищен. Можете загрузить другой плейлист.",
         ready: "Введите уникальный ID и нажмите «Прочитать плейлист».",
+        idFromQr: (id) => `ID из QR: ${id}. Нажмите «Прочитать плейлист».`,
         needId: "Сначала введите уникальный ID устройства.",
         needUrl: "Введите корректный URL.",
-        needAuth: "Без прокси для этого действия требуется GitHub Token.",
+        needProxy: "Укажите PROXY_URL для сохранения или удаления без токена.",
         confirmDel: (id) => `Удалить плейлист для ID ${id}? Сам ID устройства не удаляется.`,
         notFound: (id, code) => `Плейлист для ${id} не найден (${code}).`,
         loaded: (n, id) => `Загружено записей: ${n} для ID ${id}.`,
@@ -370,7 +381,6 @@
         title: "Sterowanie playlistą po ID",
         sub: "Odczytaj, wczytaj z pliku lub URL i zapisz po unikalnym ID.",
         uidLabel: "Unikalne ID urządzenia (nie jest zmieniane ani usuwane)",
-        tokenLabel: "GitHub Token (wymagany bez proxy do zapisu/usunięcia)",
         read: "Odczytaj playlistę",
         save: "Zapisz playlistę",
         del: "Usuń playlistę",
@@ -378,15 +388,18 @@
         addUrl: "+ Dodaj z URL",
         pickFile: "Wczytaj plik lokalny (.m3u / .m3u8)",
         noFile: "Nie wybrano pliku",
+        copyUrl: "Kopiuj URL .m3u",
+        copiedUrl: (url) => `Skopiowano: ${url}`,
         clearList: "Wyczyść listę",
         count: (n) => `Wpisów na liście: ${n}`,
         remove: "Usuń",
         empty: "Brak wpisów. Wczytaj plik lokalny lub dodaj URL.",
         cleared: "Lista na ekranie została wyczyszczona.",
         ready: "Wpisz unikalne ID i kliknij Odczytaj playlistę.",
+        idFromQr: (id) => `ID z QR: ${id}. Kliknij Odczytaj playlistę.`,
         needId: "Najpierw wpisz unikalne ID urządzenia.",
         needUrl: "Podaj poprawny URL.",
-        needAuth: "Bez proxy do tej akcji wymagany jest GitHub Token.",
+        needProxy: "Ustaw PROXY_URL, aby zapisywać lub usuwać bez tokena.",
         confirmDel: (id) => `Usunąć playlistę dla ID ${id}? ID urządzenia nie zostanie usunięte.`,
         notFound: (id, code) => `Nie znaleziono playlisty dla ${id} (${code}).`,
         loaded: (n, id) => `Wczytano ${n} wpisów dla ID ${id}.`,
@@ -401,7 +414,6 @@
         title: "Grojaraščio valdymas pagal ID",
         sub: "Nuskaitykite, įkelkite iš failo ar URL ir išsaugokite pagal unikalų ID.",
         uidLabel: "Unikalus įrenginio ID (nekeičiamas ir netrinamas)",
-        tokenLabel: "GitHub Token (be proxy reikalingas išsaugojimui/trynimui)",
         read: "Nuskaityti sąrašą",
         save: "Išsaugoti sąrašą",
         del: "Ištrinti sąrašą",
@@ -409,15 +421,18 @@
         addUrl: "+ Pridėti iš URL",
         pickFile: "Įkelti vietinį failą (.m3u / .m3u8)",
         noFile: "Failas nepasirinktas",
+        copyUrl: "Kopijuoti .m3u URL",
+        copiedUrl: (url) => `Nukopijuota: ${url}`,
         clearList: "Išvalyti sąrašą",
         count: (n) => `Įrašų sąraše: ${n}`,
         remove: "Pašalinti",
         empty: "Įrašų nėra. Įkelkite failą arba pridėkite URL.",
         cleared: "Sąrašas ekrane išvalytas.",
         ready: "Įveskite unikalų ID ir paspauskite Nuskaityti sąrašą.",
+        idFromQr: (id) => `ID iš QR: ${id}. Paspauskite Nuskaityti sąrašą.`,
         needId: "Pirmiausia įveskite unikalų įrenginio ID.",
         needUrl: "Įveskite tinkamą URL.",
-        needAuth: "Be proxy šiam veiksmui reikalingas GitHub Token.",
+        needProxy: "Nustatykite PROXY_URL, kad išsaugotumėte ar ištrintumėte be tokeno.",
         confirmDel: (id) => `Ištrinti grojąraštį pagal ID ${id}? Įrenginio ID neištrinamas.`,
         notFound: (id, code) => `Grojaraštis pagal ${id} nerastas (${code}).`,
         loaded: (n, id) => `Įkelta įrašų: ${n} pagal ID ${id}.`,
@@ -434,14 +449,14 @@
     let lang = I18N[savedLang] ? savedLang : "ro";
     let entries = [];
     let rawM3uOverride = null;
-    let currentSha = null;
     let selectedFileName = "";
+    let hasQueryId = false;
 
     const t = () => I18N[lang] || I18N.ro;
     const cleanId = (raw) => raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     const setStatus = (text) => { document.getElementById("status").textContent = text; };
-    const apiUrl = (id) => `https://api.github.com/repos/${OWNER}/${REPO}/contents/playlists/${id}.m3u`;
     const pagesUrl = (id) => `https://${OWNER}.github.io/${REPO}/playlists/${id}.m3u`;
+    const proxyBase = () => PROXY_URL.trim().replace(/\/+$/, "");
 
     function closeLangModal() {
       document.getElementById("langModal").classList.add("hidden");
@@ -459,7 +474,6 @@
       document.getElementById("tTitle").textContent = d.title;
       document.getElementById("tSub").textContent = d.sub;
       document.getElementById("tUidLabel").textContent = d.uidLabel;
-      document.getElementById("tTokenLabel").textContent = d.tokenLabel;
       document.getElementById("btnRead").textContent = d.read;
       document.getElementById("btnSave").textContent = d.save;
       document.getElementById("btnDelete").textContent = d.del;
@@ -467,10 +481,14 @@
       document.getElementById("btnAddUrl").textContent = d.addUrl;
       document.getElementById("btnPickFile").textContent = d.pickFile;
       document.getElementById("fileName").textContent = selectedFileName || d.noFile;
+      document.getElementById("btnCopyUrl").textContent = d.copyUrl;
       document.getElementById("btnClearList").textContent = d.clearList;
       document.getElementById("btnLang").textContent = `🌐 ${lang.toUpperCase()}`;
       renderList();
-      if (!keepStatus) setStatus(d.ready);
+      if (!keepStatus) {
+        const currentUid = cleanId(document.getElementById("uid").value);
+        setStatus(hasQueryId && currentUid ? d.idFromQr(currentUid) : d.ready);
+      }
       closeLangModal();
     }
 
@@ -545,6 +563,20 @@
 
     document.getElementById("btnLang").addEventListener("click", openLangModal);
 
+    document.getElementById("uid").addEventListener("change", (e) => {
+      const id = cleanId(e.target.value);
+      e.target.value = id;
+      if (id) localStorage.setItem("portal_uid", id);
+    });
+
+    document.getElementById("btnCopyUrl").addEventListener("click", async () => {
+      const id = cleanId(document.getElementById("uid").value);
+      if (!id) return setStatus(t().needId);
+      const url = pagesUrl(id);
+      try { await navigator.clipboard.writeText(url); } catch (_) {}
+      setStatus(t().copiedUrl(url));
+    });
+
     document.getElementById("btnClearList").addEventListener("click", () => {
       entries = [];
       rawM3uOverride = null;
@@ -603,68 +635,54 @@
     document.getElementById("btnRead").addEventListener("click", async () => {
       const id = cleanId(document.getElementById("uid").value);
       if (!id) return setStatus(t().needId);
-      const token = document.getElementById("token").value.trim();
-      const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${apiUrl(id)}?ref=${BRANCH}`, { headers });
-      if (res.ok) {
-        const data = await res.json();
-        currentSha = data.sha;
-        const text = decodeURIComponent(escape(atob((data.content || "").replace(/\n/g, ""))));
-        rawM3uOverride = null;
-        entries = parseM3uEntries(text);
-        renderList();
-        return setStatus(t().loaded(entries.length, id));
+      localStorage.setItem("portal_uid", id);
+
+      const proxy = proxyBase();
+      if (proxy) {
+        try {
+          const res = await fetch(`${proxy}?action=read&id=${encodeURIComponent(id)}`);
+          if (res.ok) {
+            const data = await res.json();
+            const text = typeof data.content === "string" ? data.content : "";
+            rawM3uOverride = null;
+            entries = parseM3uEntries(text);
+            renderList();
+            return setStatus(t().loaded(entries.length, id));
+          }
+        } catch (_) {}
       }
+
       const pubRes = await fetch(`${pagesUrl(id)}?t=${Date.now()}`);
       if (pubRes.ok) {
-        currentSha = null;
         const text = await pubRes.text();
         rawM3uOverride = null;
         entries = parseM3uEntries(text);
         renderList();
         return setStatus(t().loaded(entries.length, id));
       }
-      currentSha = null;
       rawM3uOverride = null;
       entries = [];
       renderList();
-      setStatus(t().notFound(id, res.status));
+      setStatus(t().notFound(id, pubRes.status));
     });
 
     document.getElementById("btnSave").addEventListener("click", async () => {
       const id = cleanId(document.getElementById("uid").value);
       if (!id) return setStatus(t().needId);
-      const token = document.getElementById("token").value.trim();
+      localStorage.setItem("portal_uid", id);
+      const proxy = proxyBase();
+      if (!proxy) return setStatus(t().needProxy);
+
       const content = buildM3u();
-
-      if (PROXY_URL) {
-        const res = await fetch(PROXY_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "save", id, content })
-        });
-        if (!res.ok) return setStatus(t().err(res.status));
-        return setStatus(t().saved(id, pagesUrl(id)));
-      }
-
-      if (!token) return setStatus(t().needAuth);
-      const b64 = btoa(unescape(encodeURIComponent(content)));
-      const res = await fetch(apiUrl(id), {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: `Update playlist ${id}`,
-          content: b64,
-          branch: BRANCH,
-          ...(currentSha ? { sha: currentSha } : {})
-        })
+      const res = await fetch(proxy, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", id, content })
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        return setStatus(t().err(err.message || res.status));
+        const errBody = await res.json().catch(() => ({}));
+        return setStatus(t().err(errBody.error || res.status));
       }
-      const updated = await res.json();
-      currentSha = updated.content?.sha || currentSha;
       setStatus(t().saved(id, pagesUrl(id)));
     });
 
@@ -672,38 +690,18 @@
       const id = cleanId(document.getElementById("uid").value);
       if (!id) return setStatus(t().needId);
       if (!confirm(t().confirmDel(id))) return;
-      const token = document.getElementById("token").value.trim();
+      const proxy = proxyBase();
+      if (!proxy) return setStatus(t().needProxy);
 
-      if (PROXY_URL) {
-        const res = await fetch(PROXY_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "delete", id })
-        });
-        if (!res.ok) return setStatus(t().err(res.status));
-        currentSha = null; rawM3uOverride = null; entries = []; renderList();
-        return setStatus(t().deleted(id));
-      }
-
-      if (!token) return setStatus(t().needAuth);
-      if (!currentSha) {
-        const check = await fetch(`${apiUrl(id)}?ref=${BRANCH}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (check.ok) currentSha = (await check.json()).sha;
-      }
-      if (!currentSha) return setStatus(t().notFound(id, 404));
-
-      const res = await fetch(apiUrl(id), {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: `Delete playlist ${id}`, sha: currentSha, branch: BRANCH })
+      const res = await fetch(proxy, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id })
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        return setStatus(t().err(err.message || res.status));
+        const errBody = await res.json().catch(() => ({}));
+        return setStatus(t().err(errBody.error || res.status));
       }
-      currentSha = null;
       rawM3uOverride = null;
       entries = [];
       renderList();
@@ -711,7 +709,12 @@
     });
 
     const qId = new URLSearchParams(window.location.search).get("id");
-    if (qId) document.getElementById("uid").value = cleanId(qId);
+    const initialId = cleanId(qId || localStorage.getItem("portal_uid") || "");
+    if (qId) hasQueryId = true;
+    if (initialId) {
+      document.getElementById("uid").value = initialId;
+      localStorage.setItem("portal_uid", initialId);
+    }
     applyLanguage(lang, false);
     if (!savedLang) openLangModal();
   </script>
