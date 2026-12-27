@@ -411,47 +411,68 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showNetworkQrDialog() {
+        private fun showNetworkQrDialog() {
         val macId = getDeviceUniqueId()
         val cleanId = getCleanPortalDeviceId()
         val portalUrl = buildWebPortalUrl()
-        val qrSizePx = dp(220)
+        val qrSizePx = dp(156)
         val fallbackBitmap = generateQrBitmap(portalUrl, qrSizePx)
 
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.62f).toInt().coerceAtLeast(dp(220))
+            )
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(14), dp(20), dp(10))
+            setPadding(dp(16), dp(12), dp(16), dp(14))
         }
         val tvId = TextView(this).apply {
             text = "MAC / ID: $macId ($cleanId)"
             setTextColor(Color.parseColor(COLOR_NEON_CYAN))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
+            maxLines = 2
+        }
+        val qrFrame = FrameLayout(this).apply {
+            background = makeRoundedBg("#FFFFFF", 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(dp(172), dp(172)).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(10)
+            }
         }
         val ivQr = ImageView(this).apply {
             setImageBitmap(fallbackBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = makeRoundedBg("#FFFFFF", 10)
-            layoutParams = LinearLayout.LayoutParams(dp(236), dp(236)).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(10)
-            }
+            adjustViewBounds = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         }
+        qrFrame.addView(ivQr)
+
         val tvUrl = TextView(this).apply {
             text = portalUrl
             setTextColor(Color.parseColor(COLOR_TEXT_MUTED))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.MIDDLE
         }
         root.addView(tvId)
-        root.addView(ivQr)
+        root.addView(qrFrame)
         root.addView(tvUrl)
+        scroll.addView(root)
 
         ioExecutor.execute {
-            val realBmp = fetchRealQrBitmap(portalUrl, 440)
+            val realBmp = fetchRealQrBitmap(portalUrl, 320)
             if (realBmp != null) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
@@ -463,7 +484,7 @@ class MainActivity : AppCompatActivity() {
 
         val dialog = AlertDialog.Builder(this)
             .setTitle(tr("menu_network"))
-            .setView(root)
+            .setView(scroll)
             .setPositiveButton(tr("copy_id")) { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("Device ID", cleanId))
@@ -477,10 +498,15 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(tr("cancel"), null)
             .create()
 
-        dialog.setOnShowListener { styleNeonAlertDialog(dialog) }
+        dialog.setOnShowListener {
+            styleNeonAlertDialog(dialog)
+            val maxW = (resources.displayMetrics.widthPixels * 0.72f).toInt().coerceAtLeast(dp(320))
+            dialog.window?.setLayout(maxW, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         dialog.show()
     }
 
+            
     private fun createNeonVectorIcon(type: String, sizeDp: Int = 20, highlight: Boolean = false): Drawable {
         val px = dp(sizeDp).coerceAtLeast(16)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
