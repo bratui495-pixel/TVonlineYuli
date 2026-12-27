@@ -116,8 +116,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val DEFAULT_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
-        const val WEB_PORTAL_BASE_URL = "https://bratui495-pixel.github.io/TVonlineYuli/"
-        const val REMOTE_SYNC_BASE_URL = "https://bratui495-pixel.github.io/TVonlineYuli/playlists"
+        const val WEB_PORTAL_BASE_URL = "https://bratui495-pixel.github.io/TVonlineYuli/playlist"
+        const val REMOTE_SYNC_BASE_URL = "https://tvonline-api.bratui495.workers.dev/"
 
         const val LANG_RO = "ro"
         const val LANG_EN = "en"
