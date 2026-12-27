@@ -24,7 +24,7 @@
     body {
       margin: 0;
       min-height: 100vh;
-      padding: 20px 14px 32px;
+      padding: 24px 16px 40px;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       color: var(--text);
       background:
@@ -33,52 +33,77 @@
         linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%);
     }
 
-    .shell { max-width: 760px; margin: 0 auto; }
+    .shell {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+    }
 
     .hero {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px 20px;
+      border-radius: 22px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+      margin-bottom: 16px;
+    }
+
+    .hero-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      padding: 14px 16px;
-      border-radius: 20px;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
-      margin-bottom: 14px;
     }
 
-    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-
-    .brand-logo {
-      width: 96px;
-      height: 54px;
-      object-fit: contain;
-      border-radius: 12px;
-      background: #060812;
-      border: 1px solid rgba(0, 210, 255, 0.35);
-      padding: 4px;
-      flex-shrink: 0;
-    }
+    .brand-meta { min-width: 0; }
 
     .brand-title {
       margin: 0;
-      font-size: 18px;
+      font-size: 22px;
       font-weight: 800;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      letter-spacing: 0.2px;
     }
 
-    .brand-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .brand-sub {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .brand-logo-wrap {
+      width: 100%;
+      border-radius: 16px;
+      background: #060812;
+      border: 1px solid rgba(0, 210, 255, 0.32);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .brand-logo {
+      width: 100%;
+      max-width: 460px;
+      height: 150px;
+      object-fit: contain;
+      display: block;
+    }
+
+    @media (max-width: 600px) {
+      .brand-logo { height: 112px; }
+      .brand-title { font-size: 19px; }
+    }
 
     select {
       border-radius: 12px;
       border: 1px solid rgba(0, 210, 255, 0.35);
       background: #090d1d;
       color: var(--text);
-      padding: 9px 11px;
-      font-size: 13px;
+      padding: 10px 12px;
+      font-size: 13.5px;
       font-weight: 600;
       outline: none;
       flex-shrink: 0;
@@ -87,9 +112,20 @@
     .panel {
       background: var(--panel);
       border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: 18px;
+      border-radius: 22px;
+      padding: 20px;
       box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+
+    .grid-top {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 14px;
+      align-items: end;
+    }
+
+    @media (max-width: 760px) {
+      .grid-top { grid-template-columns: 1fr; }
     }
 
     .lbl {
@@ -102,7 +138,7 @@
       margin: 14px 0 6px;
     }
 
-    .lbl:first-child { margin-top: 0; }
+    .grid-top .lbl { margin-top: 0; }
 
     input[type="text"],
     input[type="url"],
@@ -112,7 +148,7 @@
       border: 1px solid rgba(148, 163, 184, 0.26);
       background: #070a17;
       color: var(--text);
-      padding: 12px 13px;
+      padding: 12px 14px;
       font-size: 14px;
       outline: none;
     }
@@ -123,22 +159,21 @@
     .url-row input { flex: 1 1 auto; }
 
     textarea {
-      min-height: 240px;
+      min-height: 270px;
       resize: vertical;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12.5px;
+      font-size: 13px;
       line-height: 1.5;
     }
 
     .actions {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 14px;
+      gap: 12px;
+      margin-top: 16px;
     }
 
     @media (max-width: 600px) {
-      .hero { flex-wrap: wrap; }
       .url-row { flex-direction: column; }
       .actions { grid-template-columns: 1fr; }
     }
@@ -146,8 +181,8 @@
     .btn, .file-label {
       appearance: none;
       border-radius: 13px;
-      padding: 12px 14px;
-      font-size: 13.5px;
+      padding: 13px 16px;
+      font-size: 14px;
       font-weight: 700;
       color: var(--text);
       background: var(--panel-2);
@@ -167,10 +202,10 @@
     .file-input { display: none; }
 
     .status {
-      margin-top: 14px;
+      margin-top: 16px;
       padding: 12px 14px;
       border-radius: 13px;
-      font-size: 13px;
+      font-size: 13.5px;
       background: #070b18;
       border: 1px solid rgba(148, 163, 184, 0.25);
       white-space: pre-wrap;
@@ -183,38 +218,45 @@
 <body>
   <div class="shell">
     <header class="hero">
-      <div class="brand">
+      <div class="hero-top">
+        <div class="brand-meta">
+          <h1 class="brand-title">SmartTV by Yulian</h1>
+          <p class="brand-sub" id="heroSub">Sincronizare M3U</p>
+        </div>
+        <select id="langSelect" aria-label="Language">
+          <option value="ro">Română</option>
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+          <option value="pl">Polski</option>
+          <option value="lt">Lietuvių</option>
+          <option value="it">Italiano</option>
+          <option value="pt">Português</option>
+        </select>
+      </div>
+      <div class="brand-logo-wrap">
         <img
           id="brandLogo"
           class="brand-logo"
           src="./app_logo.png"
           alt="SmartTV by Yulian"
-          onerror="if(!this.dataset.f){this.dataset.f='1';this.src='./logo.webp';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='./logo.png';}else{this.style.display='none';}"
+          onerror="if(!this.dataset.f){this.dataset.f='1';this.src='./logo.webp';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='./logo.png';}else{this.parentElement.style.display='none';}"
         />
-        <div>
-          <h1 class="brand-title">SmartTV by Yulian</h1>
-          <p class="brand-sub" id="heroSub">Sincronizare M3U</p>
-        </div>
       </div>
-      <select id="langSelect" aria-label="Language">
-        <option value="ro">Română</option>
-        <option value="en">English</option>
-        <option value="ru">Русский</option>
-        <option value="pl">Polski</option>
-        <option value="lt">Lietuvių</option>
-        <option value="it">Italiano</option>
-        <option value="pt">Português</option>
-      </select>
     </header>
 
     <main class="panel">
-      <label class="lbl" id="lblId" for="deviceId">Device ID</label>
-      <input id="deviceId" type="text" placeholder="02B608D779C6" autocomplete="off" />
-
-      <label class="lbl" id="lblUrl" for="playlistUrl">URL Playlist M3U / M3U8</label>
-      <div class="url-row">
-        <input id="playlistUrl" type="url" placeholder="https://example.com/playlist.m3u" autocomplete="off" />
-        <button id="btnFetchUrl" class="btn btn-fetch" type="button">Încarcă URL</button>
+      <div class="grid-top">
+        <div>
+          <label class="lbl" id="lblId" for="deviceId">Device ID</label>
+          <input id="deviceId" type="text" placeholder="02B608D779C6" autocomplete="off" />
+        </div>
+        <div>
+          <label class="lbl" id="lblUrl" for="playlistUrl">URL Playlist M3U / M3U8</label>
+          <div class="url-row">
+            <input id="playlistUrl" type="url" placeholder="https://example.com/playlist.m3u" autocomplete="off" />
+            <button id="btnFetchUrl" class="btn btn-fetch" type="button">Încarcă URL</button>
+          </div>
+        </div>
       </div>
 
       <div class="actions">
@@ -321,7 +363,6 @@
       try {
         return await fetchWithTimeout(url, 7000);
       } catch (_) {}
-
       return await fetchWithTimeout(`${WORKER_URL}/fetch?url=${encodeURIComponent(url)}`, 14000);
     }
 
