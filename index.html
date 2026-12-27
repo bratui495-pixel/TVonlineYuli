@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartTV by Yulian</title>
+  <style>
+    :root {
+      --bg-0: #050711;
+      --bg-1: #0b1024;
+      --panel: rgba(13, 18, 38, 0.92);
+      --panel-2: rgba(24, 31, 64, 0.92);
+      --line: rgba(96, 165, 250, 0.28);
+      --cyan: #00d2ff;
+      --violet: #9333ea;
+      --pink: #ec4899;
+      --ok: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 20px 14px 32px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 420px at 15% -10%, rgba(0, 210, 255, 0.16), transparent 60%),
+        radial-gradient(800px 460px at 90% 0%, rgba(236, 72, 153, 0.15), transparent 60%),
+        linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 100%);
+    }
+
+    .shell {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 16px;
+      border-radius: 20px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 96px;
+      height: 54px;
+      object-fit: contain;
+      border-radius: 12px;
+      background: #060812;
+      border: 1px solid rgba(0, 210, 255, 0.35);
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    select {
+      border-radius: 12px;
+      border: 1px solid rgba(0, 210, 255, 0.35);
+      background: #090d1d;
+      color: var(--text);
+      padding: 9px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+      flex-shrink: 0;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+
+    .lbl {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin: 14px 0 6px;
+    }
+
+    .lbl:first-child { margin-top: 0; }
+
+    input[type="text"],
+    input[type="url"],
+    textarea {
+      width: 100%;
+      border-radius: 13px;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      background: #070a17;
+      color: var(--text);
+      padding: 12px 13px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input:focus,
+    textarea:focus {
+      border-color: var(--cyan);
+    }
+
+    .url-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .url-row input { flex: 1 1 auto; }
+
+    textarea {
+      min-height: 240px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 600px) {
+      .hero { flex-wrap: wrap; }
+      .url-row { flex-direction: column; }
+      .actions { grid-template-columns: 1fr; }
+    }
+
+    .btn,
+    .file-label {
+      appearance: none;
+      border-radius: 13px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .btn-fetch {
+      background: linear-gradient(100deg, #0369a1, #0284c7);
+      border-color: rgba(0, 210, 255, 0.55);
+    }
+
+    .btn-save {
+      background: linear-gradient(100deg, #0284c7, var(--violet), var(--pink));
+      border-color: rgba(0, 210, 255, 0.7);
+    }
+
+    .btn-del {
+      background: linear-gradient(100deg, #be123c, #881337);
+      border-color: rgba(253, 164, 175, 0.55);
+    }
+
+    .file-input { display: none; }
+
+    .status {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 13px;
+      font-size: 13px;
+      background: #070b18;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      white-space: pre-wrap;
+    }
+
+    .status.ok { border-color: var(--ok); color: #bbf7d0; }
+    .status.err { border-color: #f43f5e; color: #fecdd3; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <div class="brand">
+        <img
+          id="brandLogo"
+          class="brand-logo"
+          src="./app_logo.png"
+          alt="SmartTV by Yulian"
+          onerror="if(!this.dataset.f){this.dataset.f='1';this.src='./logo.webp';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='./logo.png';}else{this.style.display='none';}"
+        />
+        <div>
+          <h1 class="brand-title">SmartTV by Yulian</h1>
+          <p class="brand-sub" id="heroSub">Sincronizare M3U</p>
+        </div>
+      </div>
+
+      <select id="langSelect" aria-label="Language">
+        <option value="ro">Română</option>
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+        <option value="pl">Polski</option>
+        <option value="lt">Lietuvių</option>
+        <option value="it">Italiano</option>
+        <option value="pt">Português</option>
+      </select>
+    </header>
+
+    <main class="panel">
+      <label class="lbl" id="lblId" for="deviceId">Device ID</label>
+      <input id="deviceId" type="text" placeholder="02B608D779C6" autocomplete="off" />
+
+      <label class="lbl" id="lblUrl" for="playlistUrl">URL Playlist M3U / M3U8</label>
+      <div class="url-row">
+        <input id="playlistUrl" type="url" placeholder="https://example.com/playlist.m3u" autocomplete="off" />
+        <button id="btnFetchUrl" class="btn btn-fetch" type="button">Încarcă URL</button>
+      </div>
+
+      <div class="actions">
+        <label class="file-label" id="btnFile" for="m3uFile">Alege fișier .m3u</label>
+        <input class="file-input" id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain,*/*" />
+        <button id="btnSave" class="btn btn-save" type="button">Salvează playlist</button>
+        <button id="btnDelete" class="btn btn-del" type="button">Șterge playlist</button>
+      </div>
+
+      <label class="lbl" id="lblContent" for="m3uContent">Conținut M3U</label>
+      <textarea id="m3uContent" placeholder="#EXTM3U"></textarea>
+
+      <div id="status" class="status">Pregătit.</div>
+    </main>
+  </div>
+
+  <script>
+    const WORKER_URL = "https://tvonline-api.bratui495.workers.dev";
+    const SUPPORTED = ["ro", "en", "ru", "pl", "lt", "it", "pt"];
+
+    const I18N = {
+      ro: {
+        heroSub: "Sincronizare M3U",
+        lblId: "Device ID",
+        lblUrl: "URL Playlist M3U / M3U8",
+        btnFetchUrl: "Încarcă URL",
+        btnFile: "Alege fișier .m3u",
+        btnSave: "Salvează playlist",
+        btnDelete: "Șterge playlist",
+        lblContent: "Conținut M3U",
+        ready: "Pregătit.",
+        missingId: "Introdu Device ID-ul.",
+        missingUrl: "Introdu un URL M3U / M3U8.",
+        fetching: "Se descarcă URL-ul...",
+        fetched: "URL încărcat. Apasă Salvează playlist.",
+        empty: "Conținutul M3U este gol.",
+        saving: "Se salvează...",
+        saved: "Salvat. Apasă Sync în aplicație.",
+        deleting: "Se șterge...",
+        deleted: "Șters.",
+        confirmDelete: "Ștergi playlist-ul pentru {id}?",
+        loadedFile: "Încărcat: {name}",
+        err: "Eroare: {msg}"
+      },
+      en: {
+        heroSub: "M3U Cloud Sync",
+        lblId: "Device ID",
+        lblUrl: "Playlist URL M3U / M3U8",
+        btnFetchUrl: "Load URL",
+        btnFile: "Choose .m3u file",
+        btnSave: "Save playlist",
+        btnDelete: "Delete playlist",
+        lblContent: "M3U Content",
+        ready: "Ready.",
+        missingId: "Enter Device ID.",
+        missingUrl: "Enter an M3U / M3U8 URL.",
+        fetching: "Downloading URL...",
+        fetched: "URL loaded. Tap Save playlist.",
+        empty: "M3U content is empty.",
+        saving: "Saving...",
+        saved: "Saved. Tap Sync in the app.",
+        deleting: "Deleting...",
+        deleted: "Deleted.",
+        confirmDelete: "Delete playlist for {id}?",
+        loadedFile: "Loaded: {name}",
+        err: "Error: {msg}"
+      },
+      ru: {
+        heroSub: "Синхронизация M3U",
+        lblId: "Device ID",
+        lblUrl: "URL плейлиста M3U / M3U8",
+        btnFetchUrl: "Загрузить URL",
+        btnFile: "Выбрать .m3u",
+        btnSave: "Сохранить плейлист",
+        btnDelete: "Удалить плейлист",
+        lblContent: "Содержимое M3U",
+        ready: "Готово.",
+        missingId: "Введите Device ID.",
+        missingUrl: "Введите URL M3U / M3U8.",
+        fetching: "Загрузка URL...",
+        fetched: "URL загружен. Нажмите Сохранить плейлист.",
+        empty: "Плейлист пуст.",
+        saving: "Сохранение...",
+        saved: "Сохранено. Нажмите Sync в приложении.",
+        deleting: "Удаление...",
+        deleted: "Удалено.",
+        confirmDelete: "Удалить плейлист для {id}?",
+        loadedFile: "Загружено: {name}",
+        err: "Ошибка: {msg}"
+      },
+      pl: {
+        heroSub: "Synchronizacja M3U",
+        lblId: "Device ID",
+        lblUrl: "URL listy M3U / M3U8",
+        btnFetchUrl: "Wczytaj URL",
+        btnFile: "Wybierz plik .m3u",
+        btnSave: "Zapisz listę",
+        btnDelete: "Usuń listę",
+        lblContent: "Zawartość M3U",
+        ready: "Gotowe.",
+        missingId: "Podaj Device ID.",
+        missingUrl: "Podaj URL M3U / M3U8.",
+        fetching: "Pobieranie URL...",
+        fetched: "Wczytano URL. Kliknij Zapisz listę.",
+        empty: "Lista M3U jest pusta.",
+        saving: "Zapisywanie...",
+        saved: "Zapisano. Kliknij Sync w aplikacji.",
+        deleting: "Usuwanie...",
+        deleted: "Usunięto.",
+        confirmDelete: "Usunąć listę dla {id}?",
+        loadedFile: "Wczytano: {name}",
+        err: "Błąd: {msg}"
+      },
+      lt: {
+        heroSub: "M3U sinchronizavimas",
+        lblId: "Device ID",
+        lblUrl: "Grojaraščio URL M3U / M3U8",
+        btnFetchUrl: "Įkelti URL",
+        btnFile: "Pasirinkti .m3u",
+        btnSave: "Išsaugoti grojaraštį",
+        btnDelete: "Ištrinti grojaraštį",
+        lblContent: "M3U turinys",
+        ready: "Paruošta.",
+        missingId: "Įveskite Device ID.",
+        missingUrl: "Įveskite M3U / M3U8 URL.",
+        fetching: "Atsiunčiama...",
+        fetched: "URL įkeltas. Paspauskite Išsaugoti grojaraštį.",
+        empty: "M3U turinys tuščias.",
+        saving: "Saugoma...",
+        saved: "Išsaugota. Programėlėje spauskite Sync.",
+        deleting: "Trinama...",
+        deleted: "Ištrinta.",
+        confirmDelete: "Ištrinti grojaraštį ({id})?",
+        loadedFile: "Įkelta: {name}",
+        err: "Klaida: {msg}"
+      },
+      it: {
+        heroSub: "Sincronizzazione M3U",
+        lblId: "Device ID",
+        lblUrl: "URL playlist M3U / M3U8",
+        btnFetchUrl: "Carica URL",
+        btnFile: "Scegli file .m3u",
+        btnSave: "Salva playlist",
+        btnDelete: "Elimina playlist",
+        lblContent: "Contenuto M3U",
+        ready: "Pronto.",
+        missingId: "Inserisci Device ID.",
+        missingUrl: "Inserisci un URL M3U / M3U8.",
+        fetching: "Download URL...",
+        fetched: "URL caricato. Tocca Salva playlist.",
+        empty: "Il contenuto M3U è vuoto.",
+        saving: "Salvataggio...",
+        saved: "Salvato. Tocca Sync nell'app.",
+        deleting: "Eliminazione...",
+        deleted: "Eliminato.",
+        confirmDelete: "Eliminare la playlist per {id}?",
+        loadedFile: "Caricato: {name}",
+        err: "Errore: {msg}"
+      },
+      pt: {
+        heroSub: "Sincronização M3U",
+        lblId: "Device ID",
+        lblUrl: "URL da playlist M3U / M3U8",
+        btnFetchUrl: "Carregar URL",
+        btnFile: "Escolher ficheiro .m3u",
+        btnSave: "Guardar playlist",
+        btnDelete: "Eliminar playlist",
+        lblContent: "Conteúdo M3U",
+        ready: "Pronto.",
+        missingId: "Insira o Device ID.",
+        missingUrl: "Insira um URL M3U / M3U8.",
+        fetching: "A transferir URL...",
+        fetched: "URL carregado. Toque em Guardar playlist.",
+        empty: "O conteúdo M3U está vazio.",
+        saving: "A guardar...",
+        saved: "Guardado. Toque em Sync na app.",
+        deleting: "A eliminar...",
+        deleted: "Eliminado.",
+        confirmDelete: "Eliminar a playlist de {id}?",
+        loadedFile: "Carregado: {name}",
+        err: "Erro: {msg}"
+      }
+    };
+
+    const langSelect = document.getElementById("langSelect");
+    const deviceIdEl = document.getElementById("deviceId");
+    const playlistUrlEl = document.getElementById("playlistUrl");
+    const btnFetchUrl = document.getElementById("btnFetchUrl");
+    const m3uFileEl = document.getElementById("m3uFile");
+    const m3uContentEl = document.getElementById("m3uContent");
+    const statusEl = document.getElementById("status");
+    const btnSave = document.getElementById("btnSave");
+    const btnDelete = document.getElementById("btnDelete");
+
+    let currentLang = "ro";
+
+    function detectSystemLang() {
+      const candidates = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || "en"];
+      for (const c of candidates) {
+        const base = String(c).toLowerCase().split("-")[0];
+        if (SUPPORTED.includes(base)) return base;
+      }
+      return "en";
+    }
+
+    function t(key, vars = {}) {
+      const pack = I18N[currentLang] || I18N.en;
+      let str = pack[key] || I18N.en[key] || key;
+      for (const [k, v] of Object.entries(vars)) str = str.replace(`{${k}}`, v);
+      return str;
+    }
+
+    function applyLang(lang) {
+      currentLang = SUPPORTED.includes(lang) ? lang : "en";
+      document.documentElement.lang = currentLang;
+      langSelect.value = currentLang;
+      document.getElementById("heroSub").textContent = t("heroSub");
+      document.getElementById("lblId").textContent = t("lblId");
+      document.getElementById("lblUrl").textContent = t("lblUrl");
+      btnFetchUrl.textContent = t("btnFetchUrl");
+      document.getElementById("btnFile").textContent = t("btnFile");
+      btnSave.textContent = t("btnSave");
+      btnDelete.textContent = t("btnDelete");
+      document.getElementById("lblContent").textContent = t("lblContent");
+      if (!statusEl.dataset.touched) setStatus(t("ready"));
+    }
+
+    function cleanId(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    }
+
+    function setStatus(text, type = "") {
+      statusEl.dataset.touched = "1";
+      statusEl.textContent = text;
+      statusEl.className = "status" + (type ? ` ${type}` : "");
+    }
+
+    function setBusy(busy) {
+      btnFetchUrl.disabled = busy;
+      btnSave.disabled = busy;
+      btnDelete.disabled = busy;
+    }
+
+    async function requestDeletePlaylist(id) {
+      const postRes = await fetch(WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id, deviceId: id })
+      });
+      const postData = await postRes.json().catch(() => ({}));
+      if (postRes.ok && (postData.ok === true || postData.deleted === true || Object.keys(postData).length === 0)) {
+        return;
+      }
+      if (postRes.status === 404) return;
+
+      const delRes = await fetch(`${WORKER_URL}/playlist/${encodeURIComponent(id)}.m3u`, {
+        method: "DELETE"
+      });
+      if (delRes.ok || delRes.status === 404) return;
+
+      const delData = await delRes.json().catch(() => ({}));
+      throw new Error(delData.error || postData.error || `HTTP ${delRes.status || postRes.status}`);
+    }
+
+    langSelect.addEventListener("change", () => {
+      localStorage.setItem("smartm3u_lang", langSelect.value);
+      applyLang(langSelect.value);
+    });
+
+    deviceIdEl.addEventListener("input", () => {
+      const cleaned = cleanId(deviceIdEl.value);
+      if (deviceIdEl.value !== cleaned) deviceIdEl.value = cleaned;
+    });
+
+    btnFetchUrl.addEventListener("click", async () => {
+      const rawUrl = playlistUrlEl.value.trim();
+      if (!rawUrl) return setStatus(t("missingUrl"), "err");
+      const url = rawUrl.includes("://") ? rawUrl : `https://${rawUrl}`;
+      playlistUrlEl.value = url;
+      setBusy(true);
+      setStatus(t("fetching"));
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (!text.trim()) throw new Error(t("empty"));
+        m3uContentEl.value = text;
+        setStatus(t("fetched"), "ok");
+      } catch (err) {
+        setStatus(t("err", { msg: `${err.message || err} (CORS)` }), "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    m3uFileEl.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      m3uContentEl.value = await file.text();
+      setStatus(t("loadedFile", { name: file.name }));
+    });
+
+    btnSave.addEventListener("click", async () => {
+      const id = cleanId(deviceIdEl.value);
+      const content = m3uContentEl.value;
+      if (!id) return setStatus(t("missingId"), "err");
+      if (!content.trim()) return setStatus(t("empty"), "err");
+      localStorage.setItem("smartm3u_device_id", id);
+      setBusy(true);
+      setStatus(t("saving"));
+      try {
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "save", id, deviceId: id, content })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+        setStatus(t("saved"), "ok");
+      } catch (err) {
+        setStatus(t("err", { msg: err.message || err }), "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    btnDelete.addEventListener("click", async () => {
+      const id = cleanId(deviceIdEl.value);
+      if (!id) return setStatus(t("missingId"), "err");
+      if (!confirm(t("confirmDelete", { id }))) return;
+      setBusy(true);
+      setStatus(t("deleting"));
+      try {
+        await requestDeletePlaylist(id);
+        m3uContentEl.value = "";
+        setStatus(t("deleted"), "ok");
+      } catch (err) {
+        setStatus(t("err", { msg: err.message || err }), "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    const savedLang = localStorage.getItem("smartm3u_lang");
+    applyLang(savedLang || detectSystemLang());
+
+    const params = new URLSearchParams(window.location.search);
+    const id = cleanId(params.get("id") || params.get("mac") || localStorage.getItem("smartm3u_device_id") || "");
+    if (id) {
+      deviceIdEl.value = id;
+      localStorage.setItem("smartm3u_device_id", id);
+    }
+  </script>
+</body>
+</html>
