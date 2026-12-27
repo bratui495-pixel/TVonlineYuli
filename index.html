@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TVonlineYuli</title>
+  <style>
+    :root {
+      --bg: #070913;
+      --card: #101528;
+      --card-2: #171e3a;
+      --stroke: #2c3764;
+      --cyan: #00d2ff;
+      --purple: #a855f7;
+      --magenta: #ec4899;
+      --danger: #be123c;
+      --ok: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #171b36 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: rgba(16, 21, 40, 0.96);
+      border: 1px solid var(--stroke);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    select,
+    input[type="text"],
+    textarea {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--stroke);
+      background: #0a0e1d;
+      color: var(--text);
+      padding: 11px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    select {
+      width: auto;
+      min-width: 132px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus,
+    select:focus {
+      border-color: var(--cyan);
+    }
+
+    label.lbl {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 12px 0 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    textarea {
+      min-height: 250px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    button,
+    .file-btn {
+      appearance: none;
+      border: 1px solid var(--stroke);
+      border-radius: 11px;
+      padding: 11px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--card-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1 1 180px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(90deg, #0284c7, var(--purple), var(--magenta));
+      border-color: var(--cyan);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      border-color: #fda4af;
+    }
+
+    .file-input { display: none; }
+
+    .status {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 11px;
+      font-size: 13px;
+      background: #0c1224;
+      border: 1px solid var(--stroke);
+      white-space: pre-wrap;
+    }
+
+    .status.ok { border-color: var(--ok); color: #bbf7d0; }
+    .status.err { border-color: #ef4444; color: #fecaca; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <h1 id="title">SmartM3UPlayer</h1>
+        <select id="langSelect" aria-label="Language">
+          <option value="ro">Română</option>
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+          <option value="pl">Polski</option>
+          <option value="lt">Lietuvių</option>
+          <option value="it">Italiano</option>
+          <option value="pt">Português</option>
+        </select>
+      </div>
+
+      <label class="lbl" id="lblId" for="deviceId">Device ID</label>
+      <input id="deviceId" type="text" placeholder="02B608D779C6" autocomplete="off" />
+
+      <div class="row">
+        <label class="file-btn" id="btnFile" for="m3uFile">Alege fișier .m3u</label>
+        <input class="file-input" id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain,*/*" />
+        <button id="btnSave" class="btn-primary" type="button">Salvează playlist</button>
+        <button id="btnDelete" class="btn-danger" type="button">Șterge playlist</button>
+      </div>
+
+      <label class="lbl" id="lblContent" for="m3uContent">Conținut M3U</label>
+      <textarea id="m3uContent" placeholder="#EXTM3U"></textarea>
+
+      <div id="status" class="status">Pregătit.</div>
+    </div>
+  </div>
+
+  <script>
+    const WORKER_URL = "https://tvonline-api.bratui495.workers.dev";
+    const SUPPORTED = ["ro", "en", "ru", "pl", "lt", "it", "pt"];
+
+    const I18N = {
+      ro: {
+        lblId: "Device ID",
+        btnFile: "Alege fișier .m3u",
+        btnSave: "Salvează playlist",
+        btnDelete: "Șterge playlist",
+        lblContent: "Conținut M3U",
+        ready: "Pregătit.",
+        missingId: "Introdu Device ID-ul.",
+        empty: "Conținutul M3U este gol.",
+        saving: "Se salvează...",
+        saved: "Salvat. Apasă Sync în aplicație.",
+        deleting: "Se șterge...",
+        deleted: "Șters.",
+        confirmDelete: "Ștergi playlist-ul pentru {id}?",
+        loadedFile: "Încărcat: {name}",
+        err: "Eroare: {msg}"
+      },
+      en: {
+        lblId: "Device ID",
+        btnFile: "Choose .m3u file",
+        btnSave: "Save playlist",
+        btnDelete: "Delete playlist",
+        lblContent: "M3U Content",
+        ready: "Ready.",
+        missingId: "Enter Device ID.",
+        empty: "M3U content is empty.",
+        saving: "Saving...",
+        saved: "Saved. Tap Sync in the app.",
+        deleting: "Deleting...",
+        deleted: "Deleted.",
+        confirmDelete: "Delete playlist for {id}?",
+        loadedFile: "Loaded: {name}",
+        err: "Error: {msg}"
+      },
+      ru: {
+        lblId: "Device ID",
+        btnFile: "Выбрать .m3u",
+        btnSave: "Сохранить плейлист",
+        btnDelete: "Удалить плейлист",
+        lblContent: "Содержимое M3U",
+        ready: "Готово.",
+        missingId: "Введите Device ID.",
+        empty: "Плейлист пуст.",
+        saving: "Сохранение...",
+        saved: "Сохранено. Нажмите Sync в приложении.",
+        deleting: "Удаление...",
+        deleted: "Удалено.",
+        confirmDelete: "Удалить плейлист для {id}?",
+        loadedFile: "Загружено: {name}",
+        err: "Ошибка: {msg}"
+      },
+      pl: {
+        lblId: "Device ID",
+        btnFile: "Wybierz plik .m3u",
+        btnSave: "Zapisz listę",
+        btnDelete: "Usuń listę",
+        lblContent: "Zawartość M3U",
+        ready: "Gotowe.",
+        missingId: "Podaj Device ID.",
+        empty: "Lista M3U jest pusta.",
+        saving: "Zapisywanie...",
+        saved: "Zapisano. Kliknij Sync w aplikacji.",
+        deleting: "Usuwanie...",
+        deleted: "Usunięto.",
+        confirmDelete: "Usunąć listę dla {id}?",
+        loadedFile: "Wczytano: {name}",
+        err: "Błąd: {msg}"
+      },
+      lt: {
+        lblId: "Device ID",
+        btnFile: "Pasirinkti .m3u",
+        btnSave: "Išsaugoti grojaraštį",
+        btnDelete: "Ištrinti grojaraštį",
+        lblContent: "M3U turinys",
+        ready: "Paruošta.",
+        missingId: "Įveskite Device ID.",
+        empty: "M3U turinys tuščias.",
+        saving: "Saugoma...",
+        saved: "Išsaugota. Programėlėje spauskite Sync.",
+        deleting: "Trinama...",
+        deleted: "Ištrinta.",
+        confirmDelete: "Ištrinti grojaraštį ({id})?",
+        loadedFile: "Įkelta: {name}",
+        err: "Klaida: {msg}"
+      },
+      it: {
+        lblId: "Device ID",
+        btnFile: "Scegli file .m3u",
+        btnSave: "Salva playlist",
+        btnDelete: "Elimina playlist",
+        lblContent: "Contenuto M3U",
+        ready: "Pronto.",
+        missingId: "Inserisci Device ID.",
+        empty: "Il contenuto M3U è vuoto.",
+        saving: "Salvataggio...",
+        saved: "Salvato. Tocca Sync nell'app.",
+        deleting: "Eliminazione...",
+        deleted: "Eliminato.",
+        confirmDelete: "Eliminare la playlist per {id}?",
+        loadedFile: "Caricato: {name}",
+        err: "Errore: {msg}"
+      },
+      pt: {
+        lblId: "Device ID",
+        btnFile: "Escolher ficheiro .m3u",
+        btnSave: "Guardar playlist",
+        btnDelete: "Eliminar playlist",
+        lblContent: "Conteúdo M3U",
+        ready: "Pronto.",
+        missingId: "Insira o Device ID.",
+        empty: "O conteúdo M3U está vazio.",
+        saving: "A guardar...",
+        saved: "Guardado. Toque em Sync na app.",
+        deleting: "A eliminar...",
+        deleted: "Eliminado.",
+        confirmDelete: "Eliminar a playlist de {id}?",
+        loadedFile: "Carregado: {name}",
+        err: "Erro: {msg}"
+      }
+    };
+
+    const langSelect = document.getElementById("langSelect");
+    const deviceIdEl = document.getElementById("deviceId");
+    const m3uFileEl = document.getElementById("m3uFile");
+    const m3uContentEl = document.getElementById("m3uContent");
+    const statusEl = document.getElementById("status");
+    const btnSave = document.getElementById("btnSave");
+    const btnDelete = document.getElementById("btnDelete");
+
+    let currentLang = "ro";
+
+    function detectSystemLang() {
+      const candidates = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || "en"];
+      for (const c of candidates) {
+        const base = String(c).toLowerCase().split("-")[0];
+        if (SUPPORTED.includes(base)) return base;
+      }
+      return "en";
+    }
+
+    function t(key, vars = {}) {
+      const pack = I18N[currentLang] || I18N.en;
+      let str = pack[key] || I18N.en[key] || key;
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replace(`{${k}}`, v);
+      }
+      return str;
+    }
+
+    function applyLang(lang) {
+      currentLang = SUPPORTED.includes(lang) ? lang : "en";
+      document.documentElement.lang = currentLang;
+      langSelect.value = currentLang;
+      document.getElementById("lblId").textContent = t("lblId");
+      document.getElementById("btnFile").textContent = t("btnFile");
+      btnSave.textContent = t("btnSave");
+      btnDelete.textContent = t("btnDelete");
+      document.getElementById("lblContent").textContent = t("lblContent");
+      if (!statusEl.dataset.touched) setStatus(t("ready"));
+    }
+
+    function cleanId(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    }
+
+    function setStatus(text, type = "") {
+      statusEl.dataset.touched = "1";
+      statusEl.textContent = text;
+      statusEl.className = "status" + (type ? ` ${type}` : "");
+    }
+
+    function setBusy(busy) {
+      btnSave.disabled = busy;
+      btnDelete.disabled = busy;
+    }
+
+    langSelect.addEventListener("change", () => {
+      localStorage.setItem("smartm3u_lang", langSelect.value);
+      applyLang(langSelect.value);
+    });
+
+    deviceIdEl.addEventListener("input", () => {
+      const cleaned = cleanId(deviceIdEl.value);
+      if (deviceIdEl.value !== cleaned) deviceIdEl.value = cleaned;
+    });
+
+    m3uFileEl.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      m3uContentEl.value = await file.text();
+      setStatus(t("loadedFile", { name: file.name }));
+    });
+
+    btnSave.addEventListener("click", async () => {
+      const id = cleanId(deviceIdEl.value);
+      const content = m3uContentEl.value;
+      if (!id) return setStatus(t("missingId"), "err");
+      if (!content.trim()) return setStatus(t("empty"), "err");
+      localStorage.setItem("smartm3u_device_id", id);
+      setBusy(true);
+      setStatus(t("saving"));
+      try {
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "save", id, content })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        setStatus(t("saved"), "ok");
+      } catch (err) {
+        setStatus(t("err", { msg: err.message || err }), "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    btnDelete.addEventListener("click", async () => {
+      const id = cleanId(deviceIdEl.value);
+      if (!id) return setStatus(t("missingId"), "err");
+      if (!confirm(t("confirmDelete", { id }))) return;
+      setBusy(true);
+      setStatus(t("deleting"));
+      try {
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", id })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        m3uContentEl.value = "";
+        setStatus(t("deleted"), "ok");
+      } catch (err) {
+        setStatus(t("err", { msg: err.message || err }), "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    const savedLang = localStorage.getItem("smartm3u_lang");
+    applyLang(savedLang || detectSystemLang());
+
+    const params = new URLSearchParams(window.location.search);
+    const id = cleanId(params.get("id") || params.get("mac") || localStorage.getItem("smartm3u_device_id") || "");
+    if (id) {
+      deviceIdEl.value = id;
+      localStorage.setItem("smartm3u_device_id", id);
+    }
+  </script>
+</body>
+</html>
