@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TVonlineYuli — Playlist Manager</title>
+  <style>
+    :root {
+      --bg: #070913;
+      --card: #11162a;
+      --card-2: #181f3b;
+      --stroke: #2c3764;
+      --cyan: #00d2ff;
+      --purple: #a855f7;
+      --magenta: #ec4899;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 18px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #171b36 0%, var(--bg) 62%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: rgba(17, 22, 42, 0.94);
+      border: 1px solid var(--stroke);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      letter-spacing: 0.3px;
+    }
+
+    .sub {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 12px 0 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--stroke);
+      background: #0a0e1d;
+      color: var(--text);
+      padding: 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus {
+      border-color: var(--cyan);
+    }
+
+    textarea {
+      min-height: 260px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    button,
+    .file-btn {
+      appearance: none;
+      border: 1px solid var(--stroke);
+      border-radius: 11px;
+      padding: 11px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--card-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    button:hover,
+    .file-btn:hover {
+      border-color: var(--cyan);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(90deg, #0284c7, var(--purple), var(--magenta));
+      border-color: var(--cyan);
+    }
+
+    .btn-danger {
+      background: #5c1424;
+      border-color: #fb7185;
+    }
+
+    .file-input {
+      display: none;
+    }
+
+    .sync-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #090d1a;
+      border: 1px dashed var(--stroke);
+      font-size: 12.5px;
+      color: var(--cyan);
+      word-break: break-all;
+    }
+
+    .status {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 11px;
+      font-size: 13px;
+      background: #0c1224;
+      border: 1px solid var(--stroke);
+      white-space: pre-wrap;
+    }
+
+    .status.ok {
+      border-color: var(--ok);
+      color: #bbf7d0;
+    }
+
+    .status.err {
+      border-color: var(--danger);
+      color: #fecaca;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>SmartM3UPlayer — Remote Playlist</h1>
+      <p class="sub">Încarcă, citește sau șterge lista M3U direct în Cloudflare KV pe ID-ul dispozitivului.</p>
+
+      <label for="deviceId">Device ID (din QR / aplicație)</label>
+      <input id="deviceId" type="text" placeholder="Ex: 0248D8846113" autocomplete="off" />
+
+      <div class="sync-box" id="syncUrlBox">URL Sync: -</div>
+
+      <div class="row">
+        <label class="file-btn" for="m3uFile">Alege fișier .m3u / .m3u8</label>
+        <input class="file-input" id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain,*/*" />
+        <button id="btnRead" type="button">Citește din KV</button>
+        <button id="btnSave" class="btn-primary" type="button">Salvează playlist</button>
+        <button id="btnDelete" class="btn-danger" type="button">Șterge playlist</button>
+        <button id="btnCopyUrl" type="button">Copiază URL Sync</button>
+      </div>
+
+      <label for="m3uContent">Conținut M3U</label>
+      <textarea id="m3uContent" placeholder="#EXTM3U&#10;#EXTINF:-1 tvg-name=&quot;TV 1&quot; group-title=&quot;RO&quot;,TV 1&#10;https://example.com/stream.m3u8"></textarea>
+
+      <div id="status" class="status">Pregătit.</div>
+    </div>
+  </div>
+
+  <script>
+    const WORKER_URL = "https://tvonline-api.bratui495.workers.dev";
+
+    const deviceIdEl = document.getElementById("deviceId");
+    const syncUrlBoxEl = document.getElementById("syncUrlBox");
+    const m3uFileEl = document.getElementById("m3uFile");
+    const m3uContentEl = document.getElementById("m3uContent");
+    const statusEl = document.getElementById("status");
+
+    const btnRead = document.getElementById("btnRead");
+    const btnSave = document.getElementById("btnSave");
+    const btnDelete = document.getElementById("btnDelete");
+    const btnCopyUrl = document.getElementById("btnCopyUrl");
+
+    function cleanId(raw) {
+      return String(raw || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, "");
+    }
+
+    function syncUrlFor(id) {
+      return `${WORKER_URL}/playlist/${encodeURIComponent(id)}.m3u`;
+    }
+
+    function setStatus(text, type = "") {
+      statusEl.textContent = text;
+      statusEl.className = "status" + (type ? ` ${type}` : "");
+    }
+
+    function refreshIdUi() {
+      const cleaned = cleanId(deviceIdEl.value);
+      if (deviceIdEl.value !== cleaned) {
+        deviceIdEl.value = cleaned;
+      }
+      syncUrlBoxEl.textContent = cleaned
+        ? `URL Sync: ${syncUrlFor(cleaned)}`
+        : "URL Sync: introdu un Device ID valid";
+      return cleaned;
+    }
+
+    function setBusy(busy) {
+      btnRead.disabled = busy;
+      btnSave.disabled = busy;
+      btnDelete.disabled = busy;
+    }
+
+    function initFromQuery() {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = cleanId(params.get("id") || params.get("mac") || "");
+      const fromStorage = cleanId(localStorage.getItem("smartm3u_device_id") || "");
+      const initial = fromUrl || fromStorage;
+      if (initial) {
+        deviceIdEl.value = initial;
+        localStorage.setItem("smartm3u_device_id", initial);
+      }
+      refreshIdUi();
+      if (initial) {
+        readPlaylist(true);
+      }
+    }
+
+    async function readPlaylist(silentNotFound = false) {
+      const id = refreshIdUi();
+      if (!id) {
+        setStatus("Introdu mai întâi Device ID-ul.", "err");
+        return;
+      }
+      localStorage.setItem("smartm3u_device_id", id);
+      setBusy(true);
+      setStatus(`Se citește lista pentru ${id}...`);
+      try {
+        const res = await fetch(`${WORKER_URL}/playlist/${encodeURIComponent(id)}.m3u`, {
+          cache: "no-store"
+        });
+        if (res.status === 404) {
+          if (!silentNotFound) {
+            setStatus(`Nu există playlist salvat pentru ${id} (HTTP 404).`, "err");
+          } else {
+            setStatus(`Nicio listă salvată încă pentru ${id}. Poți încărca un fișier .m3u.`);
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const text = await res.text();
+        m3uContentEl.value = text;
+        setStatus(`Încărcat din KV pentru ${id} (${text.length} caractere). Apasă Sync în aplicație.`, "ok");
+      } catch (err) {
+        setStatus(`Eroare la citire: ${err.message || err}`, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function savePlaylist() {
+      const id = refreshIdUi();
+      const content = m3uContentEl.value;
+      if (!id) {
+        setStatus("Introdu mai întâi Device ID-ul.", "err");
+        return;
+      }
+      if (!content.trim()) {
+        setStatus("Conținutul M3U este gol.", "err");
+        return;
+      }
+      localStorage.setItem("smartm3u_device_id", id);
+      setBusy(true);
+      setStatus(`Se salvează lista pentru ${id}...`);
+      try {
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "save", id, content })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        setStatus(`Salvat cu succes pentru ${id}. Acum poți apăsa Sync în aplicație.`, "ok");
+      } catch (err) {
+        setStatus(`Eroare la salvare: ${err.message || err}`, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function deletePlaylist() {
+      const id = refreshIdUi();
+      if (!id) {
+        setStatus("Introdu mai întâi Device ID-ul.", "err");
+        return;
+      }
+      if (!confirm(`Ștergi playlist-ul pentru ${id}?`)) {
+        return;
+      }
+      setBusy(true);
+      setStatus(`Se șterge lista pentru ${id}...`);
+      try {
+        const res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", id })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        m3uContentEl.value = "";
+        setStatus(`Șters din KV pentru ${id}.`, "ok");
+      } catch (err) {
+        setStatus(`Eroare la ștergere: ${err.message || err}`, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    deviceIdEl.addEventListener("input", refreshIdUi);
+
+    m3uFileEl.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      m3uContentEl.value = text;
+      setStatus(`Fișier încărcat: ${file.name} (${text.length} caractere). Apasă "Salvează playlist".`);
+    });
+
+    btnRead.addEventListener("click", () => readPlaylist(false));
+    btnSave.addEventListener("click", savePlaylist);
+    btnDelete.addEventListener("click", deletePlaylist);
+
+    btnCopyUrl.addEventListener("click", async () => {
+      const id = refreshIdUi();
+      if (!id) {
+        setStatus("Introdu mai întâi Device ID-ul.", "err");
+        return;
+      }
+      const url = syncUrlFor(id);
+      try {
+        await navigator.clipboard.writeText(url);
+        setStatus(`Copiat: ${url}`, "ok");
+      } catch (_) {
+        setStatus(`URL Sync: ${url}`);
+      }
+    });
+
+    initFromQuery();
+  </script>
+</body>
+</html>
